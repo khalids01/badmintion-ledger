@@ -1,32 +1,25 @@
-# Publishing updates
+# Publishing Android updates
 
-The updater uses a signed manifest from GitHub Releases. Mac builds verify and install signed app archives; Android downloads an APK for system-confirmed installation.
+GitHub Actions builds and publishes Android ARM64 releases only. The Android updater reads the latest GitHub release and downloads its APK for system-confirmed installation. macOS builds and desktop updater manifests are no longer part of this pipeline.
 
-## One-time signing setup
+## Signing setup
 
-Two private keys were generated in ignored `.tauri/`. Back them up securely. Add these repository Actions secrets:
+Keep the existing private Android signing key backed up securely. The repository Actions secret `ANDROID_SIGNING_KEY_BASE64` must contain the key stored locally in ignored `.tauri/android-signing-key-base64.txt`.
 
-| Secret | Local source |
-| --- | --- |
-| `TAURI_SIGNING_PRIVATE_KEY` | `.tauri/updater.key` |
-| `ANDROID_SIGNING_KEY_BASE64` | `.tauri/android-signing-key-base64.txt` |
+With GitHub CLI installed and authenticated, `./scripts/setup-update-secrets.sh` sets this secret without printing its contents. Never commit private signing keys or rotate the signing key for an existing installation. The public certificate remains `src-tauri/android-signing.crt`.
 
-With GitHub CLI installed and authenticated, `./scripts/setup-update-secrets.sh` sets both without printing key contents. Never commit private signing keys. The public updater key is in `tauri.conf.json`; the public Android certificate is in `src-tauri/android-signing.crt`.
+A Tauri updater signing key is not required by the Android workflow.
 
 ## Release
 
-1. Update the version in `package.json`, `src-tauri/Cargo.toml`, and `src-tauri/tauri.conf.json`. Refresh the lockfiles.
+1. Update the matching versions in `package.json`, `src-tauri/Cargo.toml`, `src-tauri/tauri.conf.json` and both lockfiles.
 2. Write `RELEASE_NOTES.md` and commit the changes.
-3. Push the matching tag, for example `git tag v1.1.0` then `git push origin v1.1.0`.
+3. Push the matching tag, for example `git tag v1.9.1` then `git push origin v1.9.1`.
 
-**Publish update release** builds both Mac architectures and Android. It publishes `latest.json` only after every required installer and signature is uploaded. Version tags are immutable; bump the version for another release. Branch and pull-request builds remain available as Actions artifacts. Pull-request builds never receive signing secrets.
+**Publish update release** checks the version and Android signing configuration, runs the Android checks/build, and publishes only after the signed APK is verified. The release includes `badminton-ledger-android-arm64.apk` and `SHA256SUMS.txt`. It does not wait for macOS jobs, require Mac artifacts or generate `latest.json`.
 
-Android builds use the release profile with size optimization and symbols stripped. The Android-specific identifier retains the historical `.debug` suffix only for compatibility; release APKs are not debuggable. CI verifies the package ID, ARM64-only native libraries, and APK size before publishing.
+Version tags are immutable; bump the version for another release. Branch and pull-request builds remain available as Actions artifacts. Pull-request builds never receive signing secrets.
 
-Existing 1.0.0 installations need one manual upgrade to gain update support. The old Android debug build also needs uninstalling once because its signing key differs from the persistent key. Supabase records remain intact.
+Android builds use the release profile with size optimization and symbols stripped. The Android-specific identifier retains its historical `.debug` suffix for compatibility; release APKs are not debuggable. CI verifies the package ID, persistent signing certificate, ARM64 native libraries and APK size before publishing.
 
-macOS CI builds the signed app and updater archive with Tauri, then creates a compressed DMG directly from a temporary folder containing the app and an Applications shortcut. This avoids the mounted writable image and Finder layout step that can fail to eject on hosted Intel runners. Each DMG is verified before upload.
-
-Mac builds are ad-hoc signed, not Apple-notarized. Developer ID signing and notarization require Apple credentials. Linux/Windows updater plugins are wired, but their installers are not included in this release workflow.
-
-Android projects are generated in CI. After local `tauri android init`, run `node scripts/configure-android.mjs` to install the native safe-area activity and branded launcher resources before building.
+Android projects are generated in CI. After local `tauri android init`, run `node scripts/configure-android.mjs` to install the native safe-area activity and launcher resources before building.

@@ -9,48 +9,13 @@ const repo = process.env.GITHUB_REPOSITORY;
 if (repo !== "khalids01/badmintion-ledger")
   throw new Error("Unexpected release repository.");
 const root = "release-assets";
-const expected = [
-  "badminton-ledger-android-arm64.apk",
-  ...["arm64", "x86_64"].flatMap((arch) =>
-    [`.dmg`, `.app.zip`, `.app.tar.gz`, `.app.tar.gz.sig`].map(
-      (ext) => `badminton-ledger-macos-${arch}${ext}`,
-    ),
-  ),
-];
+const expected = ["badminton-ledger-android-arm64.apk"];
 for (const name of expected) {
   if (!fs.statSync(path.join(root, name)).size)
     throw new Error("Empty release artifact: " + name);
 }
-const entry = (arch) => ({
-  url: `https://github.com/${repo}/releases/download/${tag}/badminton-ledger-macos-${arch}.app.tar.gz`,
-  signature: fs
-    .readFileSync(
-      path.join(root, `badminton-ledger-macos-${arch}.app.tar.gz.sig`),
-      "utf8",
-    )
-    .trim(),
-});
-const arm = entry("arm64"),
-  intel = entry("x86_64");
-if (!arm.signature || !intel.signature)
-  throw new Error("Missing update signatures.");
 const notes = fs.readFileSync("RELEASE_NOTES.md", "utf8").trim();
-const manifest = {
-  version,
-  notes,
-  pub_date: new Date().toISOString(),
-  platforms: {
-    "darwin-aarch64": arm,
-    "darwin-aarch64-app": arm,
-    "darwin-x86_64": intel,
-    "darwin-x86_64-app": intel,
-  },
-};
-fs.writeFileSync(
-  path.join(root, "latest.json"),
-  JSON.stringify(manifest, null, 2) + "\n",
-);
-const names = [...expected, "latest.json"];
+const names = [...expected];
 fs.writeFileSync(
   path.join(root, "SHA256SUMS.txt"),
   names

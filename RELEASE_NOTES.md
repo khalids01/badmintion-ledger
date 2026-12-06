@@ -1,5 +1,3 @@
-Add five spreadsheet-style ledger sheets: Players, Payments, Expenses, Credit and Unrecorded. Edit supported fields inline with Save/Cancel; filter, sort, choose columns and export CSV using the same ledger. Show the collector’s recorded + unrecorded funding without double-counting later entries, while keeping fee credit and confirmed loans separate.
+Make automated releases Android-only. Remove macOS build jobs, desktop artifact requirements and Tauri updater signing requirements from GitHub Actions so macOS failures cannot block Android publication. Publish the signed ARM64 APK and its SHA-256 checksum while preserving the existing Android application ID and signing key for in-place updates.
 
-Add Groq AI chat with selectable models, streamed responses, per-account conversation history saved on this device, search, rename, copy, stop, retry and regenerate. Show mobile chat history clearly, place the member selector at the top and the model selector beside the input, and confirm chat deletion in a modal. The authenticated backend uses shared accounting, Home balance checks and monthly summaries. Groq must be configured by the administrator.
-
-Add customizable member-payment exports in PDF, PNG and CSV with native save dialogs. Use shadcn/Radix player selectors and calendar date inputs. Update English and Bangla labels and patch dependency security advisories.
+Includes the v1.9.0 spreadsheet-style ledger sheets, recorded + unrecorded collector totals, improved AI chat, shadcn selectors and date inputs, and customizable PDF, PNG and CSV exports.

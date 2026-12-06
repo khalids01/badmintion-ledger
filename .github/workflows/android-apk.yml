@@ -12,8 +12,6 @@ on:
         type: boolean
         default: false
     secrets:
-      TAURI_SIGNING_PRIVATE_KEY:
-        required: false
       ANDROID_SIGNING_KEY_BASE64:
         required: false
 
