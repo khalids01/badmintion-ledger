@@ -1,6 +1,7 @@
 import { calculate, money, minor } from "../lib/accounting";
 import {
   memberCashPaid,
+  memberPosition,
   transactionLabel,
   transactionDateLabel,
 } from "../lib/presentation";
@@ -17,6 +18,7 @@ export function MemberStatement({
 }) {
   const balance = calculate(data).members[member.id];
   const cash = memberCashPaid(data, member.id);
+  const position = memberPosition(data, member.id);
   const fees = data.dues.filter(
     (d) => d.member_id === member.id && !d.voided_at,
   );
@@ -43,8 +45,9 @@ export function MemberStatement({
     <div className="member-statement">
       <div className="statement-total">
         <span>{t("Total paid")}</span>
-        <strong>{money(cash + balance.purchases)}</strong>
-        <small>{t("Cash given + spent personally")}</small>
+        <strong>{money(position.totalWithUnrecorded)}</strong>
+        <small>{t(position.unrecorded ? "Recorded + unrecorded" : "Cash given + spent personally")}</small>
+        {position.unrecorded > 0 && <small>{money(position.recordedTotal)} + {money(position.unrecorded)}</small>}
         {payments.length > 0 && (
           <div
             className="payment-equation"
@@ -56,6 +59,7 @@ export function MemberStatement({
                 {money(minor(tx.amount))}
               </span>
             ))}
+            {position.unrecorded > 0 && <span> + {money(position.unrecorded)} ({t("Unrecorded")})</span>}
           </div>
         )}
       </div>

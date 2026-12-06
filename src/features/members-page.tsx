@@ -4,7 +4,7 @@ import { Avatar, PanelTitle, Empty, MemberBadge } from "../components/ui-kit";
 import type { LedgerWorkspace } from "./use-ledger";
 import type { Member } from "../lib/types";
 import { Search, ChevronRight, Plus } from "lucide-react";
-import { isTemporaryMember, memberCashPaid } from "../lib/presentation";
+import { isTemporaryMember, memberPosition } from "../lib/presentation";
 
 export function MembersPage({
   workspace,
@@ -212,7 +212,7 @@ export function MembersPage({
               <span className="member-due">
                 <small>{t("Total paid")}</small>
                 <strong className="member-paid">
-                  {money(memberCashPaid(data, m.id) + b.purchases)}
+                  {money(memberPosition(data,m.id).totalWithUnrecorded)}
                 </strong>
                 <small className={b.outstanding ? "orange" : undefined}>
                   {t("Still due")}: {money(b.outstanding)}

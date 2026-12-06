@@ -1,4 +1,4 @@
-import { calculate, minor } from "./accounting.ts";
+import { calculate, minor, fundingPosition } from "./accounting.ts";
 import type { Ledger } from "../../../src/lib/types.ts";
 export const chatModel = (id: string) =>
   !/whisper|orpheus|tts|speech|guard|moderation|embed|compound/i.test(id);
@@ -28,6 +28,7 @@ export function ledgerContext(
     if (question.includes(m.name.toLowerCase())) ids.add(m.id);
   const summaries = data.members.map((m) => {
     const b = totals.members[m.id];
+    const position = fundingPosition(data, m.id);
     const cash = active
       .filter(
         (tx) =>
@@ -39,33 +40,36 @@ export function ledgerContext(
       id: m.id,
       name: m.name.slice(0, 100),
       regular: !/(?:^|\n)\[Temporary member\](?:\n|$)/i.test(m.notes || ""),
-      totalPaid: amount(cash + b.purchases),
+      totalPaid: amount(position.totalWithUnrecorded),
+      recordedTotal: amount(position.recordedTotal),
+      unrecorded: amount(position.unrecorded),
+      isCollector: position.isCollector,
       feePaid: amount(b.credit),
       cashGiven: amount(cash),
       personalSpent: amount(b.purchases),
       due: amount(b.outstanding),
       loan: amount(b.loans),
       repaid: amount(b.repaid),
-      netPaid: amount(cash + b.purchases - b.repaid),
+      netPaid: amount(position.netPaid),
+      netWithUnrecorded: amount(position.netWithUnrecorded),
     };
   });
   const selected = summaries.find((m) => m.id === options.memberId);
-  const received = active
-    .filter((tx) => tx.type === "contribution" || tx.type === "loan_received")
-    .reduce((s, tx) => s + minor(tx.amount), 0);
-  const repaid = active
-    .filter((tx) => tx.type === "loan_repayment")
-    .reduce((s, tx) => s + minor(tx.amount), 0);
-  const collector = selected
+  const collectorMember = data.members.find((m) => m.is_me);
+  const collectorPosition = collectorMember
+    ? fundingPosition(data, collectorMember.id)
+    : null;
+  const collector = collectorPosition
     ? {
-        cashExpenses: amount(cashExpenses),
-        otherCash: amount(received) - selected.cashGiven,
-        cashLeft: amount(Math.max(0, totals.funds)),
-        repaidOthers: amount(repaid) - selected.repaid,
-        ownMoneyUsed:
-          amount(cashExpenses - received + Math.max(0, totals.funds) + repaid) +
-          selected.netPaid,
-        missingFunding: amount(Math.max(0, -totals.funds)),
+        memberId: collectorMember!.id,
+        cashExpenses: amount(collectorPosition.cashExpenses),
+        otherCash: amount(collectorPosition.otherCash),
+        cashLeft: amount(collectorPosition.cashRemaining),
+        repaidOthers: amount(collectorPosition.repaidOthers),
+        ownMoneyUsed: amount(collectorPosition.collectorMoneyUsed),
+        missingFunding: amount(collectorPosition.unrecorded),
+        recorded: amount(collectorPosition.recordedTotal),
+        combined: amount(collectorPosition.totalWithUnrecorded),
       }
     : null;
   const expected = selected
@@ -75,7 +79,9 @@ export function ledgerContext(
         due: selected.due,
         loan: selected.loan,
         cash: amount(totals.funds),
-        collectorMoneyUsed: collector!.ownMoneyUsed,
+        collectorMoneyUsed: amount(
+          fundingPosition(data, selected.id).collectorMoneyUsed,
+        ),
       }
     : null;
   const checks =
@@ -114,22 +120,60 @@ export function ledgerContext(
     ...summaries.filter((m) => ids.has(m.id)),
     ...summaries.filter((m) => !ids.has(m.id)),
   ].slice(0, 60);
-  const transactions = relevant
-    .slice(0, 25)
-    .map((tx) => ({
-      id: tx.id,
-      type: tx.type,
-      amount: Number(tx.amount),
-      member: tx.member_id,
-      payer: tx.paid_by_member_id,
-      date: /Original date unknown|date unknown/i.test(tx.notes || "")
-        ? null
-        : tx.transaction_date,
-      funding: tx.funding_source,
-      settlement: tx.personal_settlement,
-      description: tx.description?.slice(0, 100),
-      linkedId: tx.notes?.match(/\[Linked transaction: ([^\]]+)\]/)?.[1],
-    }));
+  const transactions = relevant.slice(0, 25).map((tx) => ({
+    id: tx.id,
+    type: tx.type,
+    amount: Number(tx.amount),
+    member: tx.member_id,
+    payer: tx.paid_by_member_id,
+    date: /Original date unknown|date unknown/i.test(tx.notes || "")
+      ? null
+      : tx.transaction_date,
+    funding: tx.funding_source,
+    settlement: tx.personal_settlement,
+    description: tx.description?.slice(0, 100),
+    linkedId: tx.notes?.match(/\[Linked transaction: ([^\]]+)\]/)?.[1],
+  }));
+  const monthBuckets = new Map<string, typeof active>();
+  let unknownDateCount = 0;
+  for (const tx of active) {
+    if (/date unknown/i.test(tx.notes || "")) {
+      unknownDateCount++;
+      continue;
+    }
+    const month = date(tx.transaction_date).slice(0, 7);
+    monthBuckets.set(month, [...(monthBuckets.get(month) || []), tx]);
+  }
+  const monthKeys = [...monthBuckets.keys()].sort().reverse();
+  const requestedMonths = new Set(
+    options.question.match(/\b\d{4}-\d{2}\b/g) || [],
+  );
+  const selectedMonths = monthKeys.filter(
+    (month, index) => index < 12 || requestedMonths.has(month),
+  );
+  const monthly = selectedMonths.map((month) => {
+    const entries = monthBuckets.get(month)!;
+    const scoped = { ...data, transactions: entries, dues: [] };
+    const sums = calculate(scoped);
+    const sum = (predicate: (tx: (typeof entries)[number]) => boolean) =>
+      amount(
+        entries.filter(predicate).reduce((n, tx) => n + minor(tx.amount), 0),
+      );
+    return {
+      month,
+      cashReceived: sum(
+        (tx) => tx.type === "contribution" || tx.type === "loan_received",
+      ),
+      cashExpenses: sum(
+        (tx) => tx.type === "expense" && tx.funding_source === "group_funds",
+      ),
+      repayments: sum((tx) => tx.type === "loan_repayment"),
+      expenses: amount(sums.expenses),
+      selectedRecordedPaid: selected
+        ? amount(fundingPosition(scoped, selected.id, false).recordedTotal)
+        : null,
+    };
+  });
   const context = {
     unit: "BDT",
     asOf: new Date().toISOString(),
@@ -146,6 +190,14 @@ export function ledgerContext(
     selectedMember: selected,
     collectorReconciliation: collector,
     homeChecks: checks,
+    fundingConvention:
+      "The member marked is_me is the collector and covers unrecorded cash shortfalls. Their displayed total includes recorded plus unrecorded funding. Unrecorded funding is not yet classified as a fee payment or confirmed loan.",
+    monthly,
+    periodScope: {
+      knownDatesOnly: true,
+      unknownDateCount,
+      omittedMonths: monthKeys.length - selectedMonths.length,
+    },
     members: shownMembers,
     omittedMembers: summaries.length - shownMembers.length,
     detailScope: {
@@ -186,18 +238,18 @@ SOURCE OF TRUTH
 - You receive a fresh snapshot with each question. Name the snapshot time only when freshness matters. Prior answers may be stale after ledger edits.
 - homeChecks compare client-displayed figures with server records. Only say the provided Home figures match when checks exist and every check matches. If a check fails, identify the mismatched field and both amounts, and suggest refreshing Home. If checks are absent, you can explain expected balances but must not claim you verified what is displayed.
 - The selected member is a user-chosen profile, not a verified account identity. Use it for 'I/my' unless the user names someone else. If no profile is selected and identity matters, ask for a name.
-- All-time totals and balances remain all-time. Date controls narrow only transaction examples; do not present all-time totals as totals for a selected month. Be explicit when period totals cannot be established from available records.
+- All-time totals and balances remain all-time. Chat has no date-filter controls. For monthly questions, use the server-computed monthly buckets, which include all known-date entries for those months, not merely the displayed examples. They exclude unknown original dates; disclose that limitation when periodScope.unknownDateCount is nonzero. Never present all-time totals as monthly totals or claim coverage of omitted months. Unrecorded funding has no known original payment date, so never assign it to a month.
 - Detailed transaction/member lists can be incomplete. Check omission counts and scope. Never say you reviewed all entries if any were omitted. Use exact full aggregates when provided; otherwise ask for a narrower member/date or the missing records.
 - Do not invent payment dates, member names, fees, opening cash or transactions. An unknown original date stays unknown.
 
 ACCOUNTING MEANINGS
-- Gross total paid = cash fee payments + cash loans given to the club + personally funded purchases. It is not the same as fees paid.
+- Recorded total paid = cash fee payments + cash loans given to the club + personally funded purchases. Displayed total paid = recorded total + unrecorded funding attributed to the designated collector (isCollector). State both parts when explaining their total. Other players have zero attributed unrecorded funding. It is not the same as fees paid.
 - Fee credit includes only cash contributions and personal purchases explicitly settled as contributions. A loan does not satisfy fees.
 - Remaining dues = max(0, assigned fees − fee credit). Extra fee credit is not automatically a refundable loan.
 - Remaining loan = recorded cash loans + personal purchases settled as loans − repayments. Repayments reduce debt and net money, not historical gross paid.
 - Cash in hand = cash contributions + cash loans − group-funded cash expenses − loan repayments. Personal purchases do not pass through club cash.
 - Collector's own money used = cash expenses − cash from others + cash left + repayments to others + personal purchases. The reconciliation may reveal missing funding; it does not itself create a fee payment or confirmed loan.
-- Negative recorded cash flags missing funding or an incorrect entry. Never silently assign that shortfall as the collector's debt claim. Explain the shortfall and the record needed to reconcile it.
+- Negative recorded cash is the collector's unrecorded funding under this club's explicit convention: max(0, cash outflows - all recorded cash inflows). Include it in the collector's displayed money provided, but do not create fee credit or confirmed loan debt. Explain recorded + unrecorded separately. Recording the shortfall later moves it into recorded funding; it must not increase the combined total twice. Repayments count as cash outflows; personal expenses already recorded do not pass through cash.
 - A player's fee used to repay a lender is two linked cash movements. It counts once as that player's payment and once as a repayment reducing the lender's loan. Do not double-count it as another payment from the lender.
 
 ANSWER EXAMPLE (format only, not facts)

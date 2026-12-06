@@ -1,6 +1,7 @@
+import { DatePicker } from "../components/ui/date-picker";
 import { t } from "../lib/i18n";
 import { useState } from "react";
-import { useForm } from "react-hook-form";
+import { Controller, useForm } from "react-hook-form";
 import { z } from "zod";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Check } from "lucide-react";
@@ -105,6 +106,7 @@ export function TransactionForm({
 }) {
   const {
     register,
+    control,
     handleSubmit,
     watch,
     setError,
@@ -521,7 +523,18 @@ export function TransactionForm({
         </label>
         <label>
           {kind === "expense" ? t("Date (optional)") : t("Date")}
-          <input type="date" {...register("date")} />
+          <Controller
+            name="date"
+            control={control}
+            render={({ field }) => (
+              <DatePicker
+                label={kind === "expense" ? t("Date (optional)") : t("Date")}
+                value={field.value || ""}
+                onValueChange={field.onChange}
+                onBlur={field.onBlur}
+              />
+            )}
+          />
           {kind === "expense" && (
             <small>{t("Leave blank to use today.")}</small>
           )}
@@ -970,10 +983,10 @@ export function DuesForm({
         </label>
         <label>
           {t("Due date")}
-          <input
-            type="date"
+          <DatePicker
+            label={t("Due date")}
             value={date}
-            onChange={(e) => setDate(e.target.value)}
+            onValueChange={setDate}
           />
         </label>
       </div>

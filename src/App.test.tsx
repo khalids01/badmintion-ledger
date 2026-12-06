@@ -490,12 +490,20 @@ it("remembers a viewer's chosen profile without changing the shared admin profil
   const u = userEvent.setup();
   const view = await mount();
   expect(screen.queryByText("Total paid so far")).toBeNull();
-  await u.selectOptions(screen.getByLabelText("Choose your member profile"), "m1");
+  await u.click(screen.getByLabelText("Choose your member profile"));
+  await u.click(screen.getByRole("option",{name:demo.members[1].name}));
   expect(screen.getByText("Total paid so far")).toBeTruthy();
   expect(localStorage.getItem("ledger-personal-member:demo")).toBe("m1");
   expect(store.data!.members.find(m => m.is_me)?.id).toBe("m0");
   expect(screen.queryByRole("button", { name: "Collect money" })).toBeNull();
   view.unmount();
   await mount();
-  expect((screen.getByLabelText("Choose your member profile") as HTMLSelectElement).value).toBe("m1");
+  expect(screen.getByLabelText("Choose your member profile").textContent).toContain(demo.members[1].name);
+});
+
+it("opens the spreadsheet view over the same saved ledger",async()=>{
+  const u=userEvent.setup();await mount();await u.click(screen.getByRole("button",{name:"Table view"}));
+  for(const name of ["Players","Payments","Expenses","Credit","Unrecorded"])expect(screen.getByRole("tab",{name})).toBeTruthy();
+  expect(screen.getByRole("table").textContent).toContain("Shawon Ahmed");
+  await u.click(screen.getByRole("tab",{name:"Expenses"}));expect(screen.getByRole("table")).toBeTruthy();
 });

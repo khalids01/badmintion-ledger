@@ -39,6 +39,7 @@ const pageTitles: Record<Page, string> = {
   Transactions: "Transactions",
   Reports: "Reports",
   Settings: "Settings",
+  Tables: "Table view",
 };
 
 function App() {
@@ -236,6 +237,7 @@ function App() {
 
       <main>
         <div className="utility-actions">
+          <button className="button secondary" onClick={()=>workspace.go(workspace.page==="Tables"?"Home":"Tables")}>{t(workspace.page==="Tables"?"Dashboard":"Table view")}</button>
           <button className="button secondary" onClick={() => setUtility("ai")}>{t("Ask AI")}</button>
           <button className="button secondary" onClick={() => setUtility("export")} disabled={workspace.query.isLoading || workspace.query.isError}>{t("Export member payments")}</button>
         </div>

@@ -1,3 +1,4 @@
+import { DatePicker } from "./ui/date-picker";
 import { useEffect, useRef, useState } from "react";
 import { Modal } from "./ui/dialog";
 import { csvContent } from "../lib/accounting";
@@ -39,7 +40,7 @@ export function MemberExport({ data, onClose }: {data: Ledger; onClose:()=>void}
         <button className="chip" onClick={()=>setMembers(data.members.filter(m=>!isTemporaryMember(m)).map(m=>m.id))}>{t("Regular players")}</button>
         <button className="chip" onClick={()=>setMembers(data.members.filter(isTemporaryMember).map(m=>m.id))}>{t("Temporary players")}</button>
       </div>{data.members.map(m=><label className="checkbox" key={m.id}><input type="checkbox" checked={members.includes(m.id)} onChange={e=>setMembers(e.target.checked?[...members,m.id]:members.filter(id=>id!==m.id))}/>{m.name}</label>)}</fieldset>
-      <div className="form-columns"><label>{t("From date")}<input type="date" value={from} onChange={e=>setFrom(e.target.value)}/></label><label>{t("To date")}<input type="date" value={to} min={from} onChange={e=>setTo(e.target.value)}/></label></div>
+      <div className="form-columns"><label>{t("From date")}<DatePicker label={t("From date")} value={from} onValueChange={setFrom}/></label><label>{t("To date")}<DatePicker label={t("To date")} value={to} min={from} onValueChange={setTo}/></label></div>
       <p className="form-hint">{t("Payments use the selected period. Dues and loans are balances at the end date. Unknown payment dates are excluded from date ranges.")}</p>
     </div></details>
     {!valid && <p role="alert">{t("Select at least one column and member, and a valid date range.")}</p>}

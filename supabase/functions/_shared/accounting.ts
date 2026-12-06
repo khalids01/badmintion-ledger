@@ -90,3 +90,59 @@ export function calculate(data: Ledger) {
     outstanding: Object.values(members).reduce((n, m) => n + m.outstanding, 0),
   };
 }
+
+// The designated collector covers missing club cash, per the club's bookkeeping convention.
+// Including the shortfall in their money provided does not create fee credit or a loan record.
+export function fundingPosition(
+  data: Ledger,
+  memberId: string,
+  collector?: boolean,
+) {
+  const totals = calculate(data),
+    b = totals.members[memberId];
+  const isCollector =
+    collector ?? data.members.find((m) => m.id === memberId)?.is_me ?? false;
+  let cashIn = 0,
+    cashExpenses = 0,
+    repayments = 0,
+    cashPaid = 0;
+  for (const tx of data.transactions) {
+    if (tx.voided_at) continue;
+    const amount = minor(tx.amount);
+    if (tx.type === "contribution" || tx.type === "loan_received") {
+      cashIn += amount;
+      if (tx.member_id === memberId) cashPaid += amount;
+    }
+    if (tx.type === "expense" && tx.funding_source === "group_funds")
+      cashExpenses += amount;
+    if (tx.type === "loan_repayment") repayments += amount;
+  }
+  const recordedTotal = cashPaid + b.purchases;
+  const unrecorded = isCollector ? Math.max(0, -totals.funds) : 0;
+  return {
+    cashPaid,
+    personalSpent: b.purchases,
+    totalPaid: recordedTotal,
+    recordedTotal,
+    totalWithUnrecorded: recordedTotal + unrecorded,
+    feePaid: b.credit,
+    due: b.outstanding,
+    loan: b.loans,
+    repaid: b.repaid,
+    netPaid: recordedTotal - b.repaid,
+    netWithUnrecorded: recordedTotal + unrecorded - b.repaid,
+    cashExpenses,
+    otherCash: cashIn - cashPaid,
+    cashRemaining: Math.max(0, totals.funds),
+    repaidOthers: repayments - b.repaid,
+    collectorMoneyUsed: isCollector
+      ? cashExpenses -
+        (cashIn - cashPaid) +
+        Math.max(0, totals.funds) +
+        (repayments - b.repaid) +
+        b.purchases
+      : recordedTotal - b.repaid,
+    unrecorded,
+    isCollector,
+  };
+}

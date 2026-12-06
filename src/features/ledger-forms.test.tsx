@@ -21,7 +21,7 @@ describe("optional expense dates", () => {
       />,
     );
     await u.type(screen.getByLabelText("Amount (BDT)"), "300");
-    await u.clear(screen.getByLabelText(/Date \(optional\)/));
+    await u.clear(screen.getByLabelText("Date (optional)"));
     await u.click(screen.getByText("Save transaction"));
     expect(save).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -42,7 +42,7 @@ describe("optional expense dates", () => {
       />,
     );
     await u.type(screen.getByLabelText("Amount (BDT)"), "300");
-    const date = screen.getByLabelText(/Date \(optional\)/);
+    const date = screen.getByLabelText("Date (optional)");
     await u.clear(date);
     await u.type(date, "2026-10-01");
     await u.click(screen.getByText("Save transaction"));

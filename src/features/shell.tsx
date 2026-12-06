@@ -11,7 +11,7 @@ import {
   Plus,
 } from "lucide-react";
 
-export type Page = "Home" | "Members" | "Transactions" | "Reports" | "Settings";
+export type Page = "Home" | "Members" | "Transactions" | "Reports" | "Settings" | "Tables";
 
 export const navItems: [Page, typeof LayoutDashboard][] = [
   ["Home", LayoutDashboard],

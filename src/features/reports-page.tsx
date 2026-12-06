@@ -1,3 +1,4 @@
+import { DatePicker } from "../components/ui/date-picker";
 import { t } from "../lib/i18n";
 import { money, minor, calculate, day } from "../lib/accounting";
 import { weeklyActivity, type ActivityPoint } from "../lib/reporting";
@@ -112,20 +113,9 @@ export function ReportsPage({
           style={{ padding: "8px 12px", borderRadius: 12 }}
         >
           <CalendarDays size={16} className="muted" />
-          <input
-            aria-label={t("From date")}
-            type="date"
-            value={from}
-            onChange={(e) => setFrom(e.target.value)}
-          />
+          <DatePicker label={t("From date")} value={from} onValueChange={setFrom}/>
           <span className="muted">–</span>
-          <input
-            aria-label={t("To date")}
-            type="date"
-            value={to}
-            min={from}
-            onChange={(e) => setTo(e.target.value)}
-          />
+          <DatePicker label={t("To date")} value={to} min={from} onValueChange={setTo}/>
         </div>
         {onExportTransactions && (
           <button className="button secondary" onClick={onExportTransactions}>

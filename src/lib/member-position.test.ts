@@ -40,3 +40,11 @@ describe("member position", () => {
     expect(p.collectorMoneyUsed).toBe(p.netPaid);
   });
 });
+
+it("includes only the designated collector's unrecorded funding in their displayed total",()=>{
+  const contribution=demo.transactions.find(tx=>tx.type==="contribution")!,expense=demo.transactions.find(tx=>tx.type==="expense"&&tx.funding_source==="group_funds")!;
+  const data={...demo,transactions:[{...contribution,amount:1000,member_id:"m0"},{...contribution,id:"other",amount:3000,member_id:"m1"},{...expense,amount:5000}]};
+  const collector=memberPosition(data,"m0"),other=memberPosition(data,"m1");
+  expect(collector.recordedTotal).toBe(100000);expect(collector.unrecorded).toBe(100000);expect(collector.totalWithUnrecorded).toBe(200000);
+  expect(other.totalWithUnrecorded).toBe(300000);expect(other.unrecorded).toBe(0);expect(collector.loan).toBe(0);
+});

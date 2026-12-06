@@ -16,7 +16,7 @@ import { empty } from "../lib/ledger-defaults";
 import type { Ledger, Member, Kind, Transaction, Category } from "../lib/types";
 import type { TablesInsert } from "../lib/database.types";
 
-export type Page = "Home" | "Members" | "Transactions" | "Reports" | "Settings";
+export type Page = "Home" | "Members" | "Transactions" | "Reports" | "Settings" | "Tables";
 export type MemberTab = "members" | "dues";
 
 export type Edit =

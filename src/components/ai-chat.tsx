@@ -1,3 +1,5 @@
+import { SelectField } from "./ui/select";
+import { ConfirmDialog } from "./ui/alert-dialog";
 import { useEffect, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import Markdown from "react-markdown";
@@ -12,7 +14,6 @@ import {
   Plus,
   RotateCcw,
   Search,
-  SlidersHorizontal,
   Square,
   Trash2,
   X,
@@ -50,8 +51,9 @@ function ChatSession({ open, onClose, workspace, accountId }: Props) {
   const [storageError, setStorageError] = useState(false);
   const [listOpen, setListOpen] = useState(false),
     [search, setSearch] = useState("");
-  const [contextOpen, setContextOpen] = useState(false),
-    [rename, setRename] = useState<{ id: string; value: string } | null>(null);
+  const [rename, setRename] = useState<{ id: string; value: string } | null>(
+    null,
+  );
   const [deleteId, setDeleteId] = useState<string | null>(null),
     [copied, setCopied] = useState("");
   const [notice, setNotice] = useState("");
@@ -85,7 +87,6 @@ function ChatSession({ open, onClose, workspace, accountId }: Props) {
   });
   const model = active.model || models.data?.[0]?.id || "";
   const available = !!models.data?.some((item) => item.id === model);
-  const invalidDates = !!(active.from && active.to && active.from > active.to);
   const title = (chat: Conversation) => chat.title || t("New chat");
   function updateChat(
     id: string,
@@ -179,12 +180,7 @@ function ChatSession({ open, onClose, workspace, accountId }: Props) {
     }));
   }
   async function send(retryId?: string) {
-    if (
-      requestRef.current ||
-      !available ||
-      invalidDates ||
-      (!retryId && !active.draft.trim())
-    )
+    if (requestRef.current || !available || (!retryId && !active.draft.trim()))
       return;
     if (!retryId && active.messages.length >= 198) {
       setNotice(t("This chat is full. Start a new chat to continue."));
@@ -252,12 +248,10 @@ function ChatSession({ open, onClose, workspace, accountId }: Props) {
           model,
           messages: requestMessages(before),
           memberId,
-          from: active.from,
-          to: active.to,
           language: getLanguage(),
           shown: p
             ? {
-                totalPaid: p.totalPaid / 100,
+                totalPaid: p.totalWithUnrecorded / 100,
                 feePaid: p.feePaid / 100,
                 due: p.due / 100,
                 loan: p.loan / 100,
@@ -354,6 +348,21 @@ function ChatSession({ open, onClose, workspace, accountId }: Props) {
       onClose={onClose}
       className="ai-chat-modal"
     >
+      <div className="chat-mobile-tools">
+        <button
+          className="button secondary"
+          aria-label={t("Show chats")}
+          aria-expanded={listOpen}
+          onClick={() => setListOpen(!listOpen)}
+        >
+          <History size={17} />
+          {t("Chats")} ({chats.length})
+        </button>
+        <button className="button secondary" onClick={() => createChat()}>
+          <Plus size={17} />
+          {t("New chat")}
+        </button>
+      </div>
       <div className={`chat-shell ${listOpen ? "show-chats" : ""}`}>
         <aside className="chat-sidebar" aria-label={t("Chat history")}>
           <button className="button primary" onClick={() => createChat()}>
@@ -416,7 +425,9 @@ function ChatSession({ open, onClose, workspace, accountId }: Props) {
                   <>
                     <button
                       className="chat-thread-select"
-                        aria-label={t("Open chat {title}", { title: title(chat) })}
+                      aria-label={t("Open chat {title}", {
+                        title: title(chat),
+                      })}
                       aria-current={active.id === chat.id ? "page" : undefined}
                       onClick={() => {
                         setActiveId(chat.id);
@@ -463,23 +474,6 @@ function ChatSession({ open, onClose, workspace, accountId }: Props) {
                     </div>
                   </>
                 )}
-                {deleteId === chat.id && (
-                  <div className="chat-delete">
-                    <p>{t("Delete this saved chat?")}</p>
-                    <button
-                      className="text-button"
-                      onClick={() => removeChat(chat.id)}
-                    >
-                      {t("Delete")}
-                    </button>
-                    <button
-                      className="text-button"
-                      onClick={() => setDeleteId(null)}
-                    >
-                      {t("Cancel")}
-                    </button>
-                  </div>
-                )}
               </div>
             ))}
             {!visible.length && (
@@ -492,113 +486,28 @@ function ChatSession({ open, onClose, workspace, accountId }: Props) {
         </aside>
         <section className="chat-main" aria-label={t("Conversation")}>
           <div className="chat-toolbar">
-            <button
-              className="icon-button chat-list-toggle"
-              aria-label={
-                listOpen ? t("Back to conversation") : t("Show chats")
-              }
-              aria-expanded={listOpen}
-              onClick={() => setListOpen(!listOpen)}
-            >
-              <History size={20} />
-            </button>
             <div className="chat-heading">
               <strong>{title(active)}</strong>
               <small>{t("Read-only ledger chat")}</small>
             </div>
-            <label className="chat-model">
-              <span className="sr-only">{t("Model")}</span>
-              <select
-                aria-label={t("Model")}
-                disabled={busy || models.isFetching}
-                value={model}
-                onChange={(event) => patchActive({ model: event.target.value })}
-              >
-                {!model && <option value="">{t("Choose a model")}</option>}
-                {active.model && !available && (
-                  <option value={active.model}>
-                    {active.model} ({t("Unavailable")})
-                  </option>
-                )}
-                {models.data?.map((item) => (
-                  <option key={item.id} value={item.id}>
-                    {item.id}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <button
-              className="icon-button"
-              aria-label={t("Chat settings")}
-              aria-expanded={contextOpen}
-              onClick={() => setContextOpen(!contextOpen)}
-            >
-              <SlidersHorizontal size={18} />
-            </button>
-          </div>
-          {contextOpen && (
-            <div className="chat-context form">
-              <label>
-                {t("Member")}
-                <select
-                  value={memberId}
-                  disabled={busy}
-                  onChange={(event) =>
-                    changeContext({ memberId: event.target.value })
-                  }
-                >
-                  <option value="">{t("Everyone")}</option>
-                  {workspace.data.members.map((member) => (
-                    <option key={member.id} value={member.id}>
-                      {member.name}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <div className="form-columns">
-                <label>
-                  {t("From date")}
-                  <input
-                    type="date"
-                    value={active.from}
-                    disabled={busy}
-                    onChange={(event) =>
-                      changeContext({ from: event.target.value })
-                    }
-                  />
-                </label>
-                <label>
-                  {t("To date")}
-                  <input
-                    type="date"
-                    value={active.to}
-                    min={active.from}
-                    disabled={busy}
-                    onChange={(event) =>
-                      changeContext({ to: event.target.value })
-                    }
-                  />
-                </label>
-              </div>
-              <p className="form-hint">
-                {t(
-                  "Balances are all-time. Dates narrow transaction details. Changing context starts a new conversation.",
-                )}
-              </p>
-              <button
-                className="text-button"
-                disabled={models.isFetching}
-                onClick={() => void models.refetch()}
-              >
-                {t("Refresh models")}
-              </button>
-              <p className="form-hint">
-                {t(
-                  "Relevant names and amounts are sent to Groq. Phone and email fields are excluded.",
-                )}
-              </p>
+            <div className="chat-player">
+              <SelectField
+                label={t("Member")}
+                value={memberId}
+                disabled={busy}
+                onValueChange={(value) =>
+                  changeContext({ memberId: value, from: "", to: "" })
+                }
+                options={[
+                  { value: "", label: t("Everyone") },
+                  ...workspace.data.members.map((m) => ({
+                    value: m.id,
+                    label: m.name,
+                  })),
+                ]}
+              />
             </div>
-          )}
+          </div>
           {models.isLoading && (
             <p className="chat-banner" role="status">
               {t("Loading models…")}
@@ -829,9 +738,6 @@ function ChatSession({ open, onClose, workspace, accountId }: Props) {
                 {notice}
               </p>
             )}
-            {invalidDates && (
-              <p role="alert">{t("Start date must be before end date.")}</p>
-            )}
             {hasPending && !busy && (
               <p className="form-hint">
                 {t("Another chat is responding.")}{" "}
@@ -867,6 +773,40 @@ function ChatSession({ open, onClose, workspace, accountId }: Props) {
                   }
                 }}
               />
+              <div className="chat-model">
+                <SelectField
+                  label={t("Model")}
+                  value={model}
+                  disabled={busy || models.isFetching}
+                  onValueChange={(value) => patchActive({ model: value })}
+                  options={[
+                    ...(!model
+                      ? [{ value: "", label: t("Choose a model") }]
+                      : []),
+                    ...(active.model && !available
+                      ? [
+                          {
+                            value: active.model,
+                            label: `${active.model} (${t("Unavailable")})`,
+                          },
+                        ]
+                      : []),
+                    ...(models.data || []).map((m) => ({
+                      value: m.id,
+                      label: m.id,
+                    })),
+                  ]}
+                />
+              </div>
+              <button
+                type="button"
+                className="icon-button chat-refresh-models"
+                aria-label={t("Refresh models")}
+                disabled={models.isFetching}
+                onClick={() => void models.refetch()}
+              >
+                <RotateCcw size={15} />
+              </button>
               {busy ? (
                 <button
                   type="button"
@@ -880,12 +820,7 @@ function ChatSession({ open, onClose, workspace, accountId }: Props) {
                 <button
                   className="chat-send"
                   aria-label={t("Send")}
-                  disabled={
-                    hasPending ||
-                    !available ||
-                    !active.draft.trim() ||
-                    invalidDates
-                  }
+                  disabled={hasPending || !available || !active.draft.trim()}
                 >
                   <ArrowUp size={20} />
                 </button>
@@ -907,6 +842,19 @@ function ChatSession({ open, onClose, workspace, accountId }: Props) {
           </button>
         )}
       </div>
+      <ConfirmDialog
+        open={!!deleteId}
+        onOpenChange={(value) => {
+          if (!value) setDeleteId(null);
+        }}
+        title={t("Delete this saved chat?")}
+        description={t(
+          "This removes the conversation from this device. Your ledger records will not change.",
+        )}
+        onConfirm={() => {
+          if (deleteId) removeChat(deleteId);
+        }}
+      />
     </Modal>
   );
 }

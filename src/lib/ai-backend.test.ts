@@ -83,3 +83,19 @@ it("streams through the same authenticated ledger checks and retains JSON compat
   const body = await response.text(); expect(body).toContain('"type":"meta"'); expect(body).toContain('"type":"done"');
   expect(body).not.toContain("server-only-key");
 });
+
+it("gives AI the same recorded + unrecorded total as Home without inventing loan debt",()=>{
+  const contribution=demo.transactions.find(tx=>tx.type==="contribution")!,expense=demo.transactions.find(tx=>tx.type==="expense"&&tx.funding_source==="group_funds")!;
+  const data={...demo,transactions:[{...contribution,amount:1000,member_id:"m0"},{...contribution,id:"other",amount:3000,member_id:"m1"},{...expense,amount:5000}]};
+  const context=ledgerContext(data,{memberId:"m0",question:"Is my total right?",shown:{totalPaid:2000,feePaid:1000,due:1000,loan:0,cash:-1000,collectorMoneyUsed:2000}});
+  expect(context.selectedMember).toMatchObject({recordedTotal:1000,unrecorded:1000,totalPaid:2000,loan:0});
+  expect(context.homeChecks.every(check=>check.matches)).toBe(true);
+});
+
+it("provides monthly sums beyond the clipped transaction examples without assigning unknown dates",()=>{
+  const contribution=demo.transactions.find(tx=>tx.type==="contribution")!;
+  const entries=Array.from({length:40},(_,i)=>({...contribution,id:`known-${i}`,amount:100,transaction_date:"2026-12-01T12:00:00+06:00"}));
+  const context=ledgerContext({...demo,transactions:[...entries,{...contribution,id:"unknown",amount:500,notes:"Original date unknown"}]},{memberId:"m0",question:"How much did I give in 2026-12?"});
+  expect(context.transactions).toHaveLength(25);expect(context.monthly.find(month=>month.month==="2026-12")?.selectedRecordedPaid).toBe(4000);
+  expect(context.periodScope.unknownDateCount).toBe(1);expect(context.selectedMember?.recordedTotal).toBe(4500);
+});

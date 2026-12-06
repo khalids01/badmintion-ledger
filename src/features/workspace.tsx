@@ -1,3 +1,4 @@
+import { TableView } from "./table-view";
 import type { LedgerWorkspace } from "./use-ledger";
 import { HomePage } from "./home-page";
 import { MembersPage } from "./members-page";
@@ -46,6 +47,8 @@ export function WorkspaceView({
 }) {
   const { page } = workspace;
   switch (page) {
+    case "Tables":
+      return <TableView workspace={workspace} readOnly={readOnly} onOpenMember={onOpenMember} onOpenTx={onOpenTx} onAddPayment={onRecordPayment} onAddExpense={onOpenAddExpense}/>;
     case "Home":
       return (
         <HomePage

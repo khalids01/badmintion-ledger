@@ -63,7 +63,9 @@ function mount(accountId = "account-a") {
 }
 async function send(question: string) {
   const u = userEvent.setup();
-  await screen.findByRole("option", { name: "model-b" });
+  await waitFor(() =>
+    expect(screen.getByLabelText("Model")).toHaveTextContent("model-a"),
+  );
   await u.type(screen.getByLabelText("Your question"), question);
   await u.click(screen.getByRole("button", { name: "Send" }));
   await screen.findByLabelText("Assistant response");
@@ -75,8 +77,11 @@ async function send(question: string) {
 it("clearly separates the user's question and formatted assistant reply and sends Home checks", async () => {
   mount();
   const u = userEvent.setup();
-  await screen.findByRole("option", { name: "model-b" });
-  await u.selectOptions(screen.getByLabelText("Model"), "model-b");
+  await waitFor(() =>
+    expect(screen.getByLabelText("Model")).toHaveTextContent("model-a"),
+  );
+  await u.click(screen.getByLabelText("Model"));
+  await u.click(screen.getByRole("option", { name: "model-b" }));
   await u.click(screen.getByText("Is my Home balance correct?"));
   await u.click(screen.getByRole("button", { name: "Send" }));
   const response = await screen.findByLabelText("Assistant response");
@@ -95,11 +100,13 @@ it("clearly separates the user's question and formatted assistant reply and send
   expect(body.memberId).toBe("m0");
   expect(body.shown).toMatchObject({ totalPaid: 4600, cash: 7400 });
   expect(body).not.toHaveProperty("ledger");
+  expect(body).not.toHaveProperty("from");
+  expect(body).not.toHaveProperty("to");
 });
 it("saves conversations and drafts across close/reload, and keeps accounts separate", async () => {
   const view = mount();
   const u = await send("Check my cash");
-  await u.click(screen.getByRole("button", { name: "New chat" }));
+  await u.click(screen.getAllByRole("button", { name: "New chat" })[0]);
   await u.type(screen.getByLabelText("Your question"), "An unfinished draft");
   view.unmount();
   expect(localStorage.getItem(chatStorageKey("account-a"))).toContain(
@@ -109,13 +116,17 @@ it("saves conversations and drafts across close/reload, and keeps accounts separ
   expect(screen.getByLabelText("Your question")).toHaveValue(
     "An unfinished draft",
   );
-  await u.click(screen.getByRole("button", { name: "Open chat Check my cash" }));
+  await u.click(
+    screen.getByRole("button", { name: "Open chat Check my cash" }),
+  );
   expect(screen.getByLabelText("Your message")).toHaveTextContent(
     "Check my cash",
   );
   restored.rerender(restored.node("account-b"));
   expect(screen.queryByLabelText("Your message")).toBeNull();
-  expect(screen.queryByRole("button", { name: "Open chat Check my cash" })).toBeNull();
+  expect(
+    screen.queryByRole("button", { name: "Open chat Check my cash" }),
+  ).toBeNull();
 });
 it("preserves a failed question and retries without duplicating it", async () => {
   vi.mocked(streamChat).mockRejectedValueOnce(
@@ -148,19 +159,23 @@ it("streams partial text, stops cleanly, and keeps a response attached to its or
   );
   mount();
   const u = userEvent.setup();
-  await screen.findByRole("option", { name: "model-a" });
+  await waitFor(() =>
+    expect(screen.getByLabelText("Model")).toHaveTextContent("model-a"),
+  );
   await u.type(screen.getByLabelText("Your question"), "Original question");
   await u.click(screen.getByRole("button", { name: "Send" }));
   await act(async () => emit({ type: "delta", text: "Partial answer" }));
   expect(screen.getByText("Partial answer")).toBeTruthy();
-  await u.click(screen.getByRole("button", { name: "New chat" }));
+  await u.click(screen.getAllByRole("button", { name: "New chat" })[0]);
   expect(screen.queryByText("Partial answer")).toBeNull();
   await act(async () => {
     emit({ type: "delta", text: " completed" });
     emit({ type: "done" });
     finish();
   });
-  await u.click(screen.getByRole("button", { name: "Open chat Original question" }));
+  await u.click(
+    screen.getByRole("button", { name: "Open chat Original question" }),
+  );
   expect(screen.getByText("Partial answer completed")).toBeTruthy();
   await u.click(screen.getByRole("button", { name: "Regenerate" }));
   await u.click(screen.getByRole("button", { name: "Stop response" }));
@@ -184,11 +199,27 @@ it("supports search, rename and confirmed deletion of saved conversations", asyn
 it("preserves old messages when ledger context changes", async () => {
   mount();
   const u = await send("Check my cash");
-  await u.click(screen.getByLabelText("Chat settings"));
-  await u.selectOptions(screen.getByLabelText("Member"), "m1");
+  await u.click(screen.getByLabelText("Member"));
+  await u.click(screen.getByRole("option", { name: demo.members[1].name }));
   expect(screen.queryByLabelText("Your message")).toBeNull();
-  await u.click(screen.getByRole("button", { name: "Open chat Check my cash" }));
+  await u.click(
+    screen.getByRole("button", { name: "Open chat Check my cash" }),
+  );
   expect(screen.getByLabelText("Your message")).toHaveTextContent(
     "Check my cash",
   );
+});
+
+it("keeps mobile history visible, member selection in the header and model selection beside the input", async () => {
+  mount();
+  const u = userEvent.setup();
+  expect(screen.getByLabelText("Member").closest(".chat-toolbar")).toBeTruthy();
+  expect(screen.getByLabelText("Model").closest(".chat-composer")).toBeTruthy();
+  expect(screen.queryByLabelText("From date")).toBeNull();
+  expect(screen.queryByLabelText("To date")).toBeNull();
+  expect(screen.queryByLabelText("Chat settings")).toBeNull();
+  const history = screen.getByRole("button", { name: "Show chats" });
+  expect(history.textContent).toContain("Chats");
+  await u.click(history);
+  expect(history).toHaveAttribute("aria-expanded", "true");
 });
