@@ -17,6 +17,8 @@ import { money, day, today } from "./lib/accounting";
 import { labels } from "./lib/labels";
 import { categoryNames } from "./lib/ledger-defaults";
 import { Modal } from "./components/ui/dialog";
+import { AiChat } from "./components/ai-chat";
+import { MemberExport } from "./components/member-export";
 import { AddSheet } from "./components/add-sheet";
 import { MemberDetail } from "./components/member-detail";
 import { TxDetail } from "./components/tx-detail";
@@ -41,6 +43,7 @@ const pageTitles: Record<Page, string> = {
 
 function App() {
   useLanguage();
+  const [utility, setUtility] = useState<"ai" | "export" | null>(null);
   const [session, setSession] = useState<Session | null>(null),
     [authReady, setAuthReady] = useState(!supabase),
     [recovering, setRecovering] = useState(
@@ -232,6 +235,10 @@ function App() {
       <ScrollMarker />
 
       <main>
+        <div className="utility-actions">
+          <button className="button secondary" onClick={() => setUtility("ai")}>{t("Ask AI")}</button>
+          <button className="button secondary" onClick={() => setUtility("export")} disabled={workspace.query.isLoading || workspace.query.isError}>{t("Export member payments")}</button>
+        </div>
         {!online && (
           <div className="error-banner">
             {t("You’re offline. Reconnect to save changes.")}
@@ -317,6 +324,9 @@ function App() {
           />
         )}
       </main>
+
+      <AiChat key={session.user.id} accountId={session.user.id} open={utility === "ai"} onClose={() => setUtility(null)} workspace={workspace} />
+      {utility === "export" && <MemberExport data={data} onClose={() => setUtility(null)} />}
 
       {toast && (
         <div className="toast" role="status">

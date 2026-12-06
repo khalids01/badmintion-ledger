@@ -7,16 +7,18 @@ export function Modal({
   title,
   children,
   onClose,
+  className,
 }: {
   title: string;
   children: ReactNode;
   onClose: () => void;
+  className?: string;
 }) {
   return (
     <Dialog.Root open onOpenChange={(v) => !v && onClose()}>
       <Dialog.Portal>
         <Dialog.Overlay className="modal-overlay" />
-        <Dialog.Content className="modal">
+        <Dialog.Content className={`modal ${className || ""}`}>
           <div className="sheet-grabber" aria-hidden="true" />
           <div className="modal-heading">
             <Dialog.Title>{title}</Dialog.Title>
