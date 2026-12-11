@@ -1,0 +1,65 @@
+name: Build Linux desktop
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+  workflow_call:
+permissions:
+  contents: read
+concurrency:
+  group: linux-${{ github.ref }}
+  cancel-in-progress: true
+env:
+  VITE_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL || 'https://wjrlgcvyefbewkkwnvlv.supabase.co' }}
+  VITE_SUPABASE_PUBLISHABLE_KEY: ${{ vars.VITE_SUPABASE_PUBLISHABLE_KEY || 'sb_publishable_u_b8yPw2STaFIywb1t4GDg_lprxQfUY' }}
+  CARGO_TERM_COLOR: always
+jobs:
+  desktop:
+    name: Linux desktop (x86_64)
+    runs-on: ubuntu-22.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version: "24"
+          cache: npm
+      - name: Install Linux build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libwebkit2gtk-4.1-dev build-essential curl wget file libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev patchelf libfuse2
+      - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec
+      - uses: Swatinem/rust-cache@e9d7b9f1e587218970671bac74e5511ed9506e6a
+        with:
+          workspaces: src-tauri -> target
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm run lint
+      - run: npm test
+      - name: Build Debian installer and AppImage
+        env:
+          APPIMAGE_EXTRACT_AND_RUN: "1"
+        run: npm run tauri -- build --bundles deb,appimage --ci
+      - name: Verify and collect Linux installers
+        run: |
+          mkdir -p artifacts
+          mapfile -t debs < <(find src-tauri/target/release/bundle/deb -maxdepth 1 -name '*.deb' -type f)
+          mapfile -t images < <(find src-tauri/target/release/bundle/appimage -maxdepth 1 -name '*.AppImage' -type f)
+          test "${#debs[@]}" -eq 1
+          test "${#images[@]}" -eq 1
+          test "$(dpkg-deb -f "${debs[0]}" Architecture)" = amd64
+          test "$(dpkg-deb -f "${debs[0]}" Version)" = "$(node -p 'require("./package.json").version')"
+          cp "${debs[0]}" artifacts/badminton-ledger-linux-amd64.deb
+          cp "${images[0]}" artifacts/badminton-ledger-linux-x86_64.AppImage
+          chmod +x artifacts/badminton-ledger-linux-x86_64.AppImage
+          test -s artifacts/badminton-ledger-linux-amd64.deb
+          test -s artifacts/badminton-ledger-linux-x86_64.AppImage
+          (cd artifacts && sha256sum badminton-ledger-linux-* > SHA256SUMS-linux.txt)
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: badminton-ledger-linux-x86_64-${{ github.run_number }}
+          path: artifacts/
+          if-no-files-found: error
+          retention-days: 30

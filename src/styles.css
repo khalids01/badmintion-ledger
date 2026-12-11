@@ -2744,3 +2744,19 @@ button.tx-row:hover {
 .sheet-reconciliation { padding:18px; border:1px solid var(--line); border-radius:12px; background:var(--surface); }
 .sheet-reconciliation p { margin:10px 0; font-size:13px; line-height:1.6; }
 .chat-mobile-tools { flex-wrap:wrap; }
+
+.member-payments { min-width: 0; }
+.member-payments-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 18px 0 12px; }
+.member-payments-heading h3 { margin: 0; }
+.member-payments-scroll { overflow-x: auto; border: 1px solid var(--line); border-radius: 12px; }
+.member-payments-table { width: 100%; border-collapse: collapse; text-align: left; font-size: .9rem; }
+.member-payments-table th, .member-payments-table td { padding: 12px; border-bottom: 1px solid var(--line); vertical-align: top; }
+.member-payments-table th { font-weight: 600; white-space: nowrap; }
+.member-payments-table td { min-width: 85px; }
+.member-payments-table td:nth-child(4) { min-width: 140px; max-width: 260px; overflow-wrap: anywhere; }
+.member-payments-table tfoot th, .member-payments-table tfoot td { border-bottom: 0; }
+.payment-amount { font-weight: 700; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.payment-note { display: block; white-space: pre-wrap; }
+.payment-row-actions { display: flex; gap: 4px; }
+.member-payment-editor { border: 1px solid var(--line); border-radius: 12px; padding: 16px; margin-bottom: 16px; }
+.member-payment-editor h4 { margin: 0; }

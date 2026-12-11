@@ -73,6 +73,7 @@ interface Updates {
   dismiss: () => void;
   dismissed: boolean;
   mobile: boolean;
+  linux: boolean;
 }
 const UpdatesContext = createContext<Updates | null>(null);
 export function UpdateProvider({ children }: { children: ReactNode }) {
@@ -89,6 +90,7 @@ export function UpdateProvider({ children }: { children: ReactNode }) {
     mounted = useRef(true),
     hasChecked = useRef(false);
   const mobile = isTauri() && /android|iphone|ipad/i.test(navigator.userAgent);
+  const linux = isTauri() && !mobile && /linux/i.test(navigator.userAgent);
   async function checkUpdates() {
     if (working.current || status === "restart") return;
     hasChecked.current = true;
@@ -102,7 +104,7 @@ export function UpdateProvider({ children }: { children: ReactNode }) {
     try {
       const current = await getVersion();
       setCurrentVersion(current);
-      if (mobile) {
+      if (mobile || linux) {
         const response = await fetch(repository, {
           headers: { Accept: "application/vnd.github+json" },
           signal: AbortSignal.timeout(15000),
@@ -122,11 +124,16 @@ export function UpdateProvider({ children }: { children: ReactNode }) {
         }
         const asset = release.assets?.find(
           (a: { name: string }) =>
-            a.name === "badminton-ledger-android-arm64.apk",
+            a.name ===
+            (linux
+              ? "badminton-ledger-linux-x86_64.AppImage"
+              : "badminton-ledger-android-arm64.apk"),
         );
         if (!asset)
           throw new Error(
-            "The Android update is not ready yet. Try again later.",
+            linux
+              ? "The Linux update is not ready yet. Try again later."
+              : "The Android update is not ready yet. Try again later.",
           );
         download.current = trustedDownload(asset.browser_download_url);
         setVersion(release.tag_name.replace(/^v/, ""));
@@ -177,7 +184,7 @@ export function UpdateProvider({ children }: { children: ReactNode }) {
     working.current = true;
     setError("");
     try {
-      if (mobile) {
+      if (mobile || linux) {
         await openUrl(trustedDownload(download.current));
         return;
       }
@@ -239,6 +246,7 @@ export function UpdateProvider({ children }: { children: ReactNode }) {
         dismiss: () => setDismissed(true),
         dismissed,
         mobile,
+        linux,
       }}
     >
       {children}
@@ -305,7 +313,9 @@ export function UpdateControl() {
               ? t("Restart now")
               : state.mobile
                 ? t("Download APK")
-                : t("Install & restart")}
+                : state.linux
+                  ? t("Download AppImage")
+                  : t("Install & restart")}
           </button>
         )}
         <button
@@ -318,6 +328,13 @@ export function UpdateControl() {
           {busy ? t("Please wait…") : t("Check for updates")}
         </button>
       </div>
+      {state.linux && state.status === "available" && (
+        <small>
+          {t(
+            "Download the AppImage, make it executable, and open it to use the new version. Your ledger stays synced.",
+          )}
+        </small>
+      )}
       {state.mobile && state.status === "available" && (
         <small>
           {t("Android will ask you to confirm installation after downloading.")}

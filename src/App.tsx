@@ -484,6 +484,8 @@ function App() {
             <MemberDetail
               data={data}
               member={edit.member}
+              busy={workspace.busy}
+              onSavePayment={readOnly ? undefined : (values, id) => workspace.save("transactions", values, id)}
               onRecordPayment={
                 readOnly ? undefined : (m) => openRecordPayment(m)
               }

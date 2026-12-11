@@ -139,6 +139,58 @@ describe("signed update flow", () => {
     expect(native.check).not.toHaveBeenCalled();
     vi.unstubAllGlobals();
   });
+  it("downloads the Linux AppImage without calling the unsupported desktop updater manifest", async () => {
+    Object.defineProperty(navigator, "userAgent", {
+      configurable: true,
+      value: "Mozilla/5.0 (X11; Linux x86_64)",
+    });
+    const url =
+      "https://github.com/khalids01/badmintion-ledger/releases/download/v1.2.0/badminton-ledger-linux-x86_64.AppImage";
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () =>
+        Response.json({
+          tag_name: "v1.2.0",
+          assets: [
+            {
+              name: "badminton-ledger-android-arm64.apk",
+              browser_download_url: "https://example.org/wrong.apk",
+            },
+            {
+              name: "badminton-ledger-linux-x86_64.AppImage",
+              browser_download_url: url,
+            },
+          ],
+        }),
+      ),
+    );
+    const u = userEvent.setup();
+    mount();
+    await u.click(screen.getByText("Check for updates"));
+    await u.click(await screen.findByText("Download AppImage"));
+    expect(native.openUrl).toHaveBeenCalledWith(url);
+    expect(native.check).not.toHaveBeenCalled();
+    expect(native.relaunch).not.toHaveBeenCalled();
+  });
+  it("shows an error if the new release has no Linux installer", async () => {
+    Object.defineProperty(navigator, "userAgent", {
+      configurable: true,
+      value: "Linux x86_64",
+    });
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => Response.json({ tag_name: "v1.2.0", assets: [] })),
+    );
+    const u = userEvent.setup();
+    mount();
+    await u.click(screen.getByText("Check for updates"));
+    expect(
+      await screen.findByText(
+        "The Linux update is not ready yet. Try again later.",
+      ),
+    ).toBeTruthy();
+    expect(native.check).not.toHaveBeenCalled();
+  });
 });
 describe("release metadata validation", () => {
   it("compares numeric versions", () => {

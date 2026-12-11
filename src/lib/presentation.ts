@@ -47,7 +47,10 @@ export function memberCashPaid(data: Ledger, memberId: string) {
     .cashIn;
 }
 export function transactionLabel(t: Transaction) {
-  if (t.type === "contribution") return translate("Fee payment");
+  if (t.type === "contribution") {
+    const purpose = t.notes?.match(/\[Payment purpose: (entry|weekly|general)\]/)?.[1];
+    return translate(purpose === "entry" ? "Entry fee" : purpose === "weekly" ? "Weekly fee" : purpose === "general" ? "General contribution" : "Fee payment");
+  }
   if (t.type === "loan_received") return translate("Member lent money");
   if (t.type === "loan_repayment") return translate("Club repaid member");
   return t.funding_source === "member_personal"

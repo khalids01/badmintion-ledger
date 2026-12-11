@@ -6,11 +6,15 @@ Track your badminton group’s contributions, expenses, dues, and loans in Bangl
 
 | Platform | Download |
 | --- | --- |
+| Linux · Debian/Ubuntu x86_64 | [DEB](https://github.com/khalids01/badmintion-ledger/releases/latest/download/badminton-ledger-linux-amd64.deb) |
+| Linux · x86_64 | [AppImage](https://github.com/khalids01/badmintion-ledger/releases/latest/download/badminton-ledger-linux-x86_64.AppImage) |
 | Android · ARM64 | [APK](https://github.com/khalids01/badmintion-ledger/releases/latest/download/badminton-ledger-android-arm64.apk) |
 
 [All releases](https://github.com/khalids01/badmintion-ledger/releases) · [Build history](https://github.com/khalids01/badmintion-ledger/actions)
 
-Automated releases target Android ARM64 phones.
+Automated releases target Android ARM64 phones and Linux x86_64 desktops. Linux uses the same login, shared ledger, AI chat, exports, and member payment tables. Install the DEB with `sudo apt install ./badminton-ledger-linux-amd64.deb`, or make the AppImage executable and open it. Linux updates download a new AppImage for you to open; they do not replace an installed DEB automatically. AppImages need a recent distribution with WebKitGTK 4.1; FUSE may be needed, or run with `--appimage-extract-and-run`.
+
+Open any member to see a payment table. Administrators can add repeated payments, edit rows, and delete with confirmation. Only the amount is required. Types include entry fee, weekly fee, general contribution (extra cash for cork), and loan. Deleting keeps the original entry in the void history. Personal purchases and repayments remain separate.
 
 ## What the app does
 

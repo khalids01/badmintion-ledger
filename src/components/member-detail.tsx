@@ -1,3 +1,4 @@
+import type { SaveMemberPayment } from "./member-payment-table";
 import { ScreenshotButton } from "./screenshot-button";
 import { t } from "../lib/i18n";
 import { calculate, money } from "../lib/accounting";
@@ -14,6 +15,8 @@ export function MemberDetail({
   onTransaction,
   onRecordPayment,
   onEditMember,
+  onSavePayment,
+  busy,
 }: {
   data: Ledger;
   member: Member;
@@ -21,6 +24,8 @@ export function MemberDetail({
   onTransaction?: (tx: Transaction) => void;
   onRecordPayment?: (member: Member) => void;
   onEditMember?: (member: Member) => void;
+  onSavePayment?: SaveMemberPayment;
+  busy?: boolean;
 }) {
   const totals = calculate(data);
   const balance = totals.members[member.id];
@@ -64,6 +69,8 @@ export function MemberDetail({
         data={data}
         member={member}
         onTransaction={onTransaction}
+        onSavePayment={onSavePayment}
+        busy={busy}
       />
 
       {onRecordPayment && (
@@ -91,8 +98,6 @@ export function MemberDetail({
           </span>
         </div>
       )}
-
-
     </div>
   );
 }

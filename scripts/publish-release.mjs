@@ -9,7 +9,11 @@ const repo = process.env.GITHUB_REPOSITORY;
 if (repo !== "khalids01/badmintion-ledger")
   throw new Error("Unexpected release repository.");
 const root = "release-assets";
-const expected = ["badminton-ledger-android-arm64.apk"];
+const expected = [
+  "badminton-ledger-android-arm64.apk",
+  "badminton-ledger-linux-amd64.deb",
+  "badminton-ledger-linux-x86_64.AppImage",
+];
 for (const name of expected) {
   if (!fs.statSync(path.join(root, name)).size)
     throw new Error("Empty release artifact: " + name);

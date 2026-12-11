@@ -1,20 +1,23 @@
-import { calculate, money, minor } from "../lib/accounting";
 import {
-  memberCashPaid,
-  memberPosition,
-  transactionLabel,
-  transactionDateLabel,
-} from "../lib/presentation";
+  MemberPaymentTable,
+  type SaveMemberPayment,
+} from "./member-payment-table";
+import { calculate, money, minor } from "../lib/accounting";
+import { memberCashPaid, memberPosition } from "../lib/presentation";
 import { t } from "../features/language";
 import type { Ledger, Member, Transaction } from "../lib/types";
 export function MemberStatement({
   data,
   member,
   onTransaction,
+  onSavePayment,
+  busy,
 }: {
   data: Ledger;
   member: Member;
   onTransaction?: (transaction: Transaction) => void;
+  onSavePayment?: SaveMemberPayment;
+  busy?: boolean;
 }) {
   const balance = calculate(data).members[member.id];
   const cash = memberCashPaid(data, member.id);
@@ -46,8 +49,18 @@ export function MemberStatement({
       <div className="statement-total">
         <span>{t("Total paid")}</span>
         <strong>{money(position.totalWithUnrecorded)}</strong>
-        <small>{t(position.unrecorded ? "Recorded + unrecorded" : "Cash given + spent personally")}</small>
-        {position.unrecorded > 0 && <small>{money(position.recordedTotal)} + {money(position.unrecorded)}</small>}
+        <small>
+          {t(
+            position.unrecorded
+              ? "Recorded + unrecorded"
+              : "Cash given + spent personally",
+          )}
+        </small>
+        {position.unrecorded > 0 && (
+          <small>
+            {money(position.recordedTotal)} + {money(position.unrecorded)}
+          </small>
+        )}
         {payments.length > 0 && (
           <div
             className="payment-equation"
@@ -59,7 +72,12 @@ export function MemberStatement({
                 {money(minor(tx.amount))}
               </span>
             ))}
-            {position.unrecorded > 0 && <span> + {money(position.unrecorded)} ({t("Unrecorded")})</span>}
+            {position.unrecorded > 0 && (
+              <span>
+                {" "}
+                + {money(position.unrecorded)} ({t("Unrecorded")})
+              </span>
+            )}
           </div>
         )}
       </div>
@@ -116,49 +134,13 @@ export function MemberStatement({
           ))}
         </div>
       </details>
-      <h3 className="statement-history-title">{t("Payment history")}</h3>
-      <div className="payment-history">
-        {transactions.map((tx) => {
-          const content = (
-            <>
-              <span>
-                <strong>{tx.description || t(transactionLabel(tx))}</strong>
-                <small>
-                  {t(transactionLabel(tx))} · {transactionDateLabel(tx)}
-                </small>
-                {tx.type === "expense" &&
-                  tx.funding_source === "member_personal" && (
-                    <small>
-                      {t(
-                        tx.personal_settlement === "contribution"
-                          ? "Counts toward fees"
-                          : "Club will repay",
-                      )}
-                    </small>
-                  )}
-              </span>
-              <strong>
-                {tx.type === "loan_repayment" ? "−" : ""}
-                {money(minor(tx.amount))}
-              </strong>
-            </>
-          );
-          return onTransaction ? (
-            <button
-              className="payment-row"
-              key={tx.id}
-              onClick={() => onTransaction(tx)}
-            >
-              {content}
-            </button>
-          ) : (
-            <div className="payment-row" key={tx.id}>
-              {content}
-            </div>
-          );
-        })}
-        {!transactions.length && <p>{t("No payments yet")}</p>}
-      </div>
+      <MemberPaymentTable
+        data={data}
+        member={member}
+        onTransaction={onTransaction}
+        onSave={onSavePayment}
+        busy={busy}
+      />
     </div>
   );
 }
