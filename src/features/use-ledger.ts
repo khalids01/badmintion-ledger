@@ -26,7 +26,13 @@ export type Page =
   "Home" | "Members" | "Transactions" | "Reports" | "Settings" | "Tables";
 export type MemberTab = "members" | "dues";
 
+export type CreateEdit =
+  | { kind: "transaction"; type: Kind; personal?: boolean; memberId?: string }
+  | { kind: "member" }
+  | { kind: "category" }
+  | { kind: "dues" };
 export type Edit =
+  | { kind: "created"; again: CreateEdit }
   | { kind: "add" }
   | {
       kind: "transaction";
@@ -88,22 +94,43 @@ export function useLedger(
     queryKey: ["ledger", session?.user.id],
     enabled: !!session && active,
     queryFn: async () => {
-      const result = await Promise.all([
-        supabase!.from("members").select("*").order("name"),
-        supabase!.from("expense_categories").select("*").order("sort_order"),
-        supabase!.from("dues").select("*"),
-        supabase!
-          .from("transactions")
-          .select("*")
-          .order("transaction_date", { ascending: false }),
-      ]);
-      for (const r of result) if (r.error) throw r.error;
-      return {
-        members: result[0].data!,
-        expense_categories: result[1].data!,
-        dues: result[2].data!,
-        transactions: result[3].data!,
+      const read = async (table: keyof Ledger) => {
+        const all: unknown[] = [];
+        for (let offset = 0; offset < 20000; offset += 500) {
+          const result = await supabase!
+            .from(table)
+            .select("*")
+            .order("id")
+            .range(offset, offset + 499);
+          if (result.error) throw result.error;
+          all.push(...result.data);
+          if (result.data.length < 500) return all;
+        }
+        throw new Error(
+          "Ledger too large to load safely. Contact the administrator.",
+        );
+      };
+      const [members, expense_categories, dues, transactions] =
+        await Promise.all([
+          read("members"),
+          read("expense_categories"),
+          read("dues"),
+          read("transactions"),
+        ]);
+      const ledger = {
+        members,
+        expense_categories,
+        dues,
+        transactions,
       } as Ledger;
+      ledger.members.sort((a, b) => a.name.localeCompare(b.name));
+      ledger.expense_categories.sort((a, b) => a.sort_order - b.sort_order);
+      ledger.transactions.sort(
+        (a, b) =>
+          Date.parse(b.transaction_date) - Date.parse(a.transaction_date) ||
+          Date.parse(b.created_at) - Date.parse(a.created_at),
+      );
+      return ledger;
     },
   });
 
@@ -153,6 +180,7 @@ export function useLedger(
     () =>
       data.transactions.filter(
         (t) =>
+          !t.voided_at &&
           (typeFilter === "all" || t.type === typeFilter) &&
           (!memberFilter ||
             t.member_id === memberFilter ||
@@ -175,7 +203,8 @@ export function useLedger(
 
   const recent = useMemo(
     () =>
-      [...data.transactions]
+      data.transactions
+        .filter((tx) => !tx.voided_at)
         .sort(
           (a, b) =>
             Date.parse(b.transaction_date) - Date.parse(a.transaction_date) ||
@@ -272,6 +301,36 @@ export function useLedger(
       if (result.error) throw result.error;
       await client.invalidateQueries({ queryKey: ["ledger"] });
       setToast("Saved successfully");
+      return true;
+    } catch (e) {
+      notify(e);
+      return false;
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function archiveTransaction(
+    tx: Transaction,
+    restore = false,
+    reason = "",
+  ): Promise<boolean> {
+    if (busy || !isAdmin) return false;
+    setBusy(true);
+    try {
+      if (!online)
+        throw new Error(
+          "You are offline. Reconnect and try again. Your form is preserved.",
+        );
+      const result = await supabase!.rpc("set_transaction_archive", {
+        target_id: tx.id,
+        archived: !restore,
+        expected_updated_at: tx.updated_at,
+        reason,
+      });
+      if (result.error) throw result.error;
+      await client.invalidateQueries({ queryKey: ["ledger"] });
+      setToast(restore ? "Transaction restored" : "Transaction archived");
       return true;
     } catch (e) {
       notify(e);
@@ -476,6 +535,7 @@ export function useLedger(
     save,
     savePaymentBatch,
     saveAiProposal,
+    archiveTransaction,
     canEdit: isAdmin,
     assign,
     selectMyMember,

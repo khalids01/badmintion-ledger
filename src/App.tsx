@@ -123,13 +123,32 @@ function App() {
     id?: string,
   ): Promise<boolean> {
     const done = await workspace.save(table, values, id);
-    if (done) setEdit(null);
+    if (done) {
+      if (
+        !id &&
+        edit &&
+        ["member", "category", "transaction"].includes(edit.kind)
+      ) {
+        const again =
+          edit.kind === "transaction"
+            ? {
+                kind: "transaction" as const,
+                type: edit.type,
+                personal: edit.personal,
+                memberId: edit.memberId,
+              }
+            : edit.kind === "member"
+              ? { kind: "member" as const }
+              : { kind: "category" as const };
+        setEdit({ kind: "created", again });
+      } else setEdit(null);
+    }
     return done;
   }
 
   async function assign(rows: Record<string, unknown>[]) {
     const done = await workspace.assign(rows);
-    if (done) setEdit(null);
+    if (done) setEdit({ kind: "created", again: { kind: "dues" } });
   }
 
   const notify = (e: unknown) =>
@@ -166,7 +185,7 @@ function App() {
       memberId: member?.id,
     });
   const openTx = (tx: Transaction) =>
-    readOnly
+    readOnly || tx.voided_at
       ? setEdit({ kind: "view-tx", record: tx })
       : setEdit({ kind: "transaction", type: tx.type, record: tx });
   const openMember = (member: Member) => setEdit({ kind: "details", member });
@@ -237,9 +256,24 @@ function App() {
 
       <main>
         <div className="utility-actions">
-          <button className="button secondary" onClick={()=>workspace.go(workspace.page==="Tables"?"Home":"Tables")}>{t(workspace.page==="Tables"?"Dashboard":"Table view")}</button>
-          <button className="button secondary" onClick={() => setUtility("ai")}>{t("Ask AI")}</button>
-          <button className="button secondary" onClick={() => setUtility("export")} disabled={workspace.query.isLoading || workspace.query.isError}>{t("Export member payments")}</button>
+          <button
+            className="button secondary"
+            onClick={() =>
+              workspace.go(workspace.page === "Tables" ? "Home" : "Tables")
+            }
+          >
+            {t(workspace.page === "Tables" ? "Dashboard" : "Table view")}
+          </button>
+          <button className="button secondary" onClick={() => setUtility("ai")}>
+            {t("Ask AI")}
+          </button>
+          <button
+            className="button secondary"
+            onClick={() => setUtility("export")}
+            disabled={workspace.query.isLoading || workspace.query.isError}
+          >
+            {t("Export member payments")}
+          </button>
         </div>
         {!online && (
           <div className="error-banner">
@@ -327,8 +361,16 @@ function App() {
         )}
       </main>
 
-      <AiChat key={session.user.id} accountId={session.user.id} open={utility === "ai"} onClose={() => setUtility(null)} workspace={workspace} />
-      {utility === "export" && <MemberExport data={data} onClose={() => setUtility(null)} />}
+      <AiChat
+        key={session.user.id}
+        accountId={session.user.id}
+        open={utility === "ai"}
+        onClose={() => setUtility(null)}
+        workspace={workspace}
+      />
+      {utility === "export" && (
+        <MemberExport data={data} onClose={() => setUtility(null)} />
+      )}
 
       {toast && (
         <div className="toast" role="status">
@@ -348,7 +390,29 @@ function App() {
           title={modalTitle(edit)}
           onClose={() => !workspace.busy && setEdit(null)}
         >
-          {edit.kind === "add" ? (
+          {edit.kind === "created" ? (
+            <div>
+              <p>
+                {t(
+                  "Your entry was created successfully. What would you like to do next?",
+                )}
+              </p>
+              <div className="created-actions">
+                <button
+                  className="button secondary"
+                  onClick={() => setEdit(null)}
+                >
+                  {t("Close")}
+                </button>
+                <button
+                  className="button primary"
+                  onClick={() => setEdit(edit.again)}
+                >
+                  {t("Add another")}
+                </button>
+              </div>
+            </div>
+          ) : edit.kind === "add" ? (
             <AddSheet
               onPick={(choice) => {
                 if (choice === "dues") setEdit({ kind: "dues" });
@@ -469,16 +533,12 @@ function App() {
           ) : edit.kind === "void" ? (
             <VoidForm
               busy={workspace.busy}
-              onSave={(reason) =>
-                save(
-                  "transactions",
-                  {
-                    voided_at: new Date().toISOString(),
-                    void_reason: reason,
-                  },
-                  edit.record.id,
+              onSave={async (reason) => {
+                if (
+                  await workspace.archiveTransaction(edit.record, false, reason)
                 )
-              }
+                  setEdit(null);
+              }}
             />
           ) : (
             <MemberDetail
@@ -486,6 +546,11 @@ function App() {
               member={edit.member}
               busy={workspace.busy}
               onSavePayment={readOnly ? undefined : workspace.savePaymentBatch}
+              onRestorePayment={
+                readOnly
+                  ? undefined
+                  : (tx) => workspace.archiveTransaction(tx, true)
+              }
               onRecordPayment={
                 readOnly ? undefined : (m) => openRecordPayment(m)
               }
@@ -526,7 +591,9 @@ function modalTitle(edit: NonNullable<Edit>): string {
     case "category":
       return t("Expense category");
     case "void":
-      return t("Void transaction");
+      return t("Archive transaction");
+    case "created":
+      return t("Entry created");
     case "details":
       return edit.member.name;
   }

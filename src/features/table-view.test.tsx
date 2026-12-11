@@ -81,10 +81,7 @@ it("edits the existing member row and can cancel without saving", async () => {
     screen.getByRole("button", { name: "Edit Name: Shawon Ahmed" }),
   );
   await u.clear(screen.getByRole("textbox", { name: "Name" }));
-  await u.type(
-    screen.getByRole("textbox", { name: "Name" }),
-    "Shawon Updated",
-  );
+  await u.type(screen.getByRole("textbox", { name: "Name" }), "Shawon Updated");
   await u.click(screen.getByLabelText("Save cell"));
   expect(save).toHaveBeenCalledWith(
     "members",
@@ -95,10 +92,7 @@ it("edits the existing member row and can cancel without saving", async () => {
     await screen.findByRole("button", { name: "Edit Name: Shawon Updated" }),
   );
   await u.clear(screen.getByRole("textbox", { name: "Name" }));
-  await u.type(
-    screen.getByRole("textbox", { name: "Name" }),
-    "Discard this",
-  );
+  await u.type(screen.getByRole("textbox", { name: "Name" }), "Discard this");
   await u.click(screen.getByLabelText("Cancel edit"));
   expect(save).toHaveBeenCalledTimes(1);
   expect(
@@ -112,16 +106,11 @@ it("updates one payment amount and preserves a failed inline edit", async () => 
   const edit = screen.getAllByRole("button", { name: /Edit Amount:/ })[0];
   await u.click(edit);
   await u.clear(screen.getByRole("textbox", { name: "Amount" }));
-  await u.type(
-    screen.getByRole("textbox", { name: "Amount" }),
-    "125",
-  );
+  await u.type(screen.getByRole("textbox", { name: "Amount" }), "125");
   save.mockResolvedValueOnce(false);
   await u.click(screen.getByLabelText("Save cell"));
   expect(screen.getByRole("alert")).toHaveTextContent("Your edit is preserved");
-  expect(
-    screen.getByRole("textbox", { name: "Amount" }),
-  ).toHaveValue("125");
+  expect(screen.getByRole("textbox", { name: "Amount" })).toHaveValue("125");
   await u.click(screen.getByLabelText("Save cell"));
   await waitFor(() => expect(screen.queryByLabelText("Save cell")).toBeNull());
   const call = save.mock.calls.at(-1)!;
@@ -170,6 +159,10 @@ it("moves unrecorded funding into a loan without increasing combined money twice
   await u.click(screen.getByRole("tab", { name: "Unrecorded" }));
   await u.click(screen.getByRole("button", { name: "Record as my loan" }));
   await u.click(screen.getByRole("button", { name: "Save funding entry" }));
+  await screen.findByText(
+    "Your entry was created successfully. What would you like to do next?",
+  );
+  await u.click(screen.getByLabelText("Close"));
   await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
   const after = memberPosition(data(), "m0");
   expect(after.totalWithUnrecorded).toBe(200000);
@@ -196,10 +189,7 @@ it("allows a real date to replace an unknown original date", async () => {
     u = userEvent.setup();
   await u.click(screen.getByRole("tab", { name: "Payments" }));
   await u.click(screen.getByRole("button", { name: "Edit Date: Unknown" }));
-  await u.type(
-    screen.getByRole("textbox", { name: "Date" }),
-    "2026-11-16",
-  );
+  await u.type(screen.getByRole("textbox", { name: "Date" }), "2026-11-16");
   await u.click(screen.getByLabelText("Save cell"));
   expect(save).toHaveBeenCalledWith(
     "transactions",
@@ -209,4 +199,18 @@ it("allows a real date to replace an unknown original date", async () => {
     },
     payment.id,
   );
+});
+it("opens an accessible Columns popover, toggles multiple columns and closes with Escape", async () => {
+  mount();
+  const u = userEvent.setup();
+  await u.click(screen.getByRole("button", { name: "Columns" }));
+  expect(screen.getByRole("checkbox", { name: "Name" })).toBeTruthy();
+  await u.click(screen.getByRole("checkbox", { name: "Cash given" }));
+  expect(screen.getByRole("columnheader", { name: /Cash given/ })).toBeTruthy();
+  await u.click(screen.getByRole("checkbox", { name: "Total provided" }));
+  expect(
+    screen.queryByRole("columnheader", { name: /Total provided/ }),
+  ).toBeNull();
+  await u.keyboard("{Escape}");
+  expect(screen.queryByRole("checkbox", { name: "Name" })).toBeNull();
 });

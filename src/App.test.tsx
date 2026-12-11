@@ -25,18 +25,47 @@ vi.mock("./lib/supabase", () => ({
         data: { subscription: { unsubscribe: () => {} } },
       }),
     },
-    rpc: async (name: string) => ({
-      data:
-        name === "account_access"
-          ? { status: store.status, is_admin: store.admin, owner_id: "demo" }
-          : { signup_enabled: false, users: [] },
-      error: null,
-    }),
+    rpc: async (name: string, params?: Record<string, unknown>) => {
+      if (name === "set_transaction_archive") {
+        if (!store.admin)
+          return {
+            data: null,
+            error: { message: "Administrator access required" },
+          };
+        store.data = {
+          ...store.data!,
+          transactions: store.data!.transactions.map((tx) =>
+            tx.id === params?.target_id
+              ? {
+                  ...tx,
+                  voided_at: params.archived ? new Date().toISOString() : null,
+                  void_reason: params.archived
+                    ? "Archived: " + params.reason
+                    : null,
+                }
+              : tx,
+          ),
+        };
+        return { data: null, error: null };
+      }
+      return {
+        data:
+          name === "account_access"
+            ? { status: store.status, is_admin: store.admin, owner_id: "demo" }
+            : { signup_enabled: false, users: [] },
+        error: null,
+      };
+    },
     from: (table: keyof Ledger) => {
       store.reads++;
       return {
         select: () => ({
-          order: async () => ({ data: store.data![table], error: null }),
+          order: () => ({
+            range: async (start: number, end: number) => ({
+              data: store.data![table].slice(start, end + 1),
+              error: null,
+            }),
+          }),
           then: (resolve: (v: unknown) => void) =>
             Promise.resolve({ data: store.data![table], error: null }).then(
               resolve,
@@ -123,7 +152,9 @@ describe("ledger workflows", () => {
     await mount();
     expect(screen.queryByText(/Interactive preview/)).toBeNull();
     expect(screen.getByText("Cash in hand")).toBeTruthy();
-    expect(screen.getByRole("button", { name: /Cash in hand/ }).textContent).toContain("৳7,400");
+    expect(
+      screen.getByRole("button", { name: /Cash in hand/ }).textContent,
+    ).toContain("৳7,400");
   });
   it("shows personal money first and keeps reports available", async () => {
     const u = userEvent.setup();
@@ -147,6 +178,8 @@ describe("ledger workflows", () => {
     const dialog = screen.getByRole("dialog");
     await u.type(within(dialog).getByLabelText("Full name"), "Test Player");
     await u.click(within(dialog).getByText("Save member"));
+    await screen.findByRole("heading", { name: "Entry created" });
+    await u.click(screen.getByLabelText("Close"));
     await u.click(screen.getByRole("button", { name: /Test Player/ }));
     await u.click(screen.getByLabelText("Edit Test Player"));
     await u.clear(screen.getByLabelText("Full name"));
@@ -162,7 +195,11 @@ describe("ledger workflows", () => {
     await u.selectOptions(screen.getByLabelText("Member"), "m0");
     await u.type(screen.getByLabelText("Description"), "Test contribution");
     await u.click(screen.getByText("Save transaction"));
-    expect(screen.getByRole("button", { name: /Cash in hand/ }).textContent).toContain("৳7,900");
+    await screen.findByRole("heading", { name: "Entry created" });
+    await u.click(screen.getByLabelText("Close"));
+    expect(
+      screen.getByRole("button", { name: /Cash in hand/ }).textContent,
+    ).toContain("৳7,900");
     await u.click(screen.getAllByText("Transactions", { exact: true })[0]);
     expect(screen.getByText("Test contribution")).toBeTruthy();
   });
@@ -178,8 +215,12 @@ describe("ledger workflows", () => {
       "700",
     );
     await u.click(screen.getByText("Assign dues to 1 members"));
+    await screen.findByRole("heading", { name: "Entry created" });
+    await u.click(screen.getByLabelText("Close"));
     expect(calculate(store.data!).members["m2"].assigned).toBe(270000);
-    expect(screen.getByRole("button", { name: /Fahim Rahman/ }).textContent).toContain("৳1,200");
+    expect(
+      screen.getByRole("button", { name: /Fahim Rahman/ }).textContent,
+    ).toContain("৳1,200");
   });
   it("prevents excessive loan repayment", async () => {
     const u = userEvent.setup();
@@ -200,11 +241,16 @@ describe("ledger workflows", () => {
     await mount();
     await u.click(screen.getAllByText("Transactions", { exact: true })[0]);
     await u.click(screen.getByText("Evening court booking"));
-    await u.click(screen.getByText("Void transaction"));
-    await u.type(screen.getByLabelText("Reason"), "Duplicate court entry");
-    await u.click(screen.getByText("Confirm void transaction"));
+    await u.click(screen.getByText("Archive transaction"));
+    await u.type(
+      screen.getByLabelText("Reason (optional)"),
+      "Duplicate court entry",
+    );
+    await u.click(screen.getByText("Confirm archive"));
     await u.click(screen.getAllByText("Home", { exact: true })[0]);
-    expect(screen.getByRole("button", { name: /Cash in hand/ }).textContent).toContain("৳9,800");
+    expect(
+      screen.getByRole("button", { name: /Cash in hand/ }).textContent,
+    ).toContain("৳9,800");
   });
   it("exports transactions through a CSV download", async () => {
     const create = vi.fn(() => "blob:ledger-export"),
@@ -400,6 +446,8 @@ describe("linked payment persistence", () => {
     expect(result.funds).toBe(740000);
     expect(result.members.m2.outstanding).toBe(0);
     expect(result.members.m0.loans).toBe(150000);
+    await screen.findByRole("heading", { name: "Entry created" });
+    await u.click(screen.getByLabelText("Close"));
     await u.click(screen.getAllByText("Transactions", { exact: true })[0]);
     await u.click(screen.getByText("Loan repaid from Fahim Rahman's payment"));
     await u.click(screen.getByText("View linked entry"));
@@ -480,7 +528,9 @@ describe("member navigation and read-only permissions", () => {
       within(txDetail).queryByRole("button", { name: "Void transaction" }),
     ).toBeNull();
     expect(
-      within(txDetail).getByText(/Only the administrator can edit or void/),
+      within(txDetail).getByText(
+        /Only the administrator can edit, archive or restore/,
+      ),
     ).toBeTruthy();
   });
 });
@@ -491,19 +541,74 @@ it("remembers a viewer's chosen profile without changing the shared admin profil
   const view = await mount();
   expect(screen.queryByText("Total paid so far")).toBeNull();
   await u.click(screen.getByLabelText("Choose your member profile"));
-  await u.click(screen.getByRole("option",{name:demo.members[1].name}));
+  await u.click(screen.getByRole("option", { name: demo.members[1].name }));
   expect(screen.getByText("Total paid so far")).toBeTruthy();
   expect(localStorage.getItem("ledger-personal-member:demo")).toBe("m1");
-  expect(store.data!.members.find(m => m.is_me)?.id).toBe("m0");
+  expect(store.data!.members.find((m) => m.is_me)?.id).toBe("m0");
   expect(screen.queryByRole("button", { name: "Collect money" })).toBeNull();
   view.unmount();
   await mount();
-  expect(screen.getByLabelText("Choose your member profile").textContent).toContain(demo.members[1].name);
+  expect(
+    screen.getByLabelText("Choose your member profile").textContent,
+  ).toContain(demo.members[1].name);
 });
 
-it("opens the spreadsheet view over the same saved ledger",async()=>{
-  const u=userEvent.setup();await mount();await u.click(screen.getByRole("button",{name:"Table view"}));
-  for(const name of ["Players","Payments","Expenses","Credit","Unrecorded"])expect(screen.getByRole("tab",{name})).toBeTruthy();
+it("opens the spreadsheet view over the same saved ledger", async () => {
+  const u = userEvent.setup();
+  await mount();
+  await u.click(screen.getByRole("button", { name: "Table view" }));
+  for (const name of [
+    "Players",
+    "Payments",
+    "Expenses",
+    "Credit",
+    "Unrecorded",
+  ])
+    expect(screen.getByRole("tab", { name })).toBeTruthy();
   expect(screen.getByRole("table").textContent).toContain("Shawon Ahmed");
-  await u.click(screen.getByRole("tab",{name:"Expenses"}));expect(screen.getByRole("table")).toBeTruthy();
+  await u.click(screen.getByRole("tab", { name: "Expenses" }));
+  expect(screen.getByRole("table")).toBeTruthy();
+});
+it("offers Close or Add another after creation and resets the next form", async () => {
+  const u = userEvent.setup();
+  await mount();
+  await u.click(screen.getAllByText("Members", { exact: true })[0]);
+  await u.click(screen.getByText("Add member"));
+  await u.type(screen.getByLabelText("Full name"), "First new player");
+  await u.click(screen.getByText("Save member"));
+  expect(
+    await screen.findByRole("heading", { name: "Entry created" }),
+  ).toBeTruthy();
+  await u.click(screen.getByRole("button", { name: "Add another" }));
+  expect((screen.getByLabelText("Full name") as HTMLInputElement).value).toBe(
+    "",
+  );
+});
+it("recovers an archived payment from Transactions and returns it to the active ledger", async () => {
+  store.data = {
+    ...demo,
+    transactions: demo.transactions.map((tx) =>
+      tx.id === "t1"
+        ? {
+            ...tx,
+            description: "Recoverable payment",
+            voided_at: tx.created_at,
+            void_reason: "Archived for recovery",
+          }
+        : tx,
+    ),
+  };
+  const u = userEvent.setup();
+  await mount();
+  await u.click(screen.getAllByText("Transactions", { exact: true })[0]);
+  expect(screen.queryByText("Recoverable payment")).toBeNull();
+  await u.click(screen.getByRole("button", { name: "Archived (1)" }));
+  expect(screen.getByText("Recoverable payment")).toBeTruthy();
+  await u.click(screen.getByRole("button", { name: "Restore" }));
+  await u.click(screen.getByRole("button", { name: "Restore" }));
+  expect(
+    store.data!.transactions.find((tx) => tx.id === "t1")!.voided_at,
+  ).toBeNull();
+  await u.click(screen.getByRole("button", { name: "Active transactions" }));
+  expect(screen.getByText("Recoverable payment")).toBeTruthy();
 });

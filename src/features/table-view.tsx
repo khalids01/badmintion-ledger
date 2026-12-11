@@ -1,3 +1,4 @@
+import * as Popover from "@radix-ui/react-popover";
 import { useMemo, useState } from "react";
 import { ArrowDown, ArrowUp, Plus, Save, X } from "lucide-react";
 import { t } from "../lib/i18n";
@@ -633,33 +634,43 @@ export function TableView({
             ]}
           />
         )}
-        <details>
-          <summary>{t("Columns")}</summary>
-          <div className="sheet-column-menu">
-            {allColumns.map((c) => (
-              <label className="checkbox" key={c.key}>
-                <input
-                  type="checkbox"
-                  checked={
-                    detail
-                      ? visibleColumns.some((v) => v.key === c.key)
-                      : columns[sheet].includes(c.key)
-                  }
-                  disabled={detail}
-                  onChange={(event) =>
-                    setColumns({
-                      ...columns,
-                      [sheet]: event.target.checked
-                        ? [...columns[sheet], c.key]
-                        : columns[sheet].filter((key) => key !== c.key),
-                    })
-                  }
-                />
-                {t(c.label)}
-              </label>
-            ))}
-          </div>
-        </details>
+        <Popover.Root>
+          <Popover.Trigger className="button secondary">
+            {t("Columns")}
+          </Popover.Trigger>
+          <Popover.Portal>
+            <Popover.Content
+              className="sheet-column-menu ui-column-menu"
+              align="start"
+              sideOffset={6}
+              collisionPadding={12}
+              aria-label={t("Columns")}
+            >
+              {allColumns.map((c) => (
+                <label className="checkbox" key={c.key}>
+                  <input
+                    type="checkbox"
+                    checked={
+                      detail
+                        ? visibleColumns.some((v) => v.key === c.key)
+                        : columns[sheet].includes(c.key)
+                    }
+                    disabled={detail}
+                    onChange={(event) =>
+                      setColumns({
+                        ...columns,
+                        [sheet]: event.target.checked
+                          ? [...columns[sheet], c.key]
+                          : columns[sheet].filter((key) => key !== c.key),
+                      })
+                    }
+                  />
+                  <span>{t(c.label)}</span>
+                </label>
+              ))}
+            </Popover.Content>
+          </Popover.Portal>
+        </Popover.Root>
         {sheet !== "Unrecorded" && (
           <details>
             <summary>{t("Filters")}</summary>
@@ -991,11 +1002,39 @@ function RecordFunding({
   gap: number;
   onDone: () => void;
 }) {
-  const [id] = useState(() => crypto.randomUUID()),
+  const [saved, setSaved] = useState(false);
+  const [id, setId] = useState(() => crypto.randomUUID()),
     [amount, setAmount] = useState(String(gap / 100)),
     [unknown, setUnknown] = useState(true),
     [date, setDate] = useState(today()),
     [error, setError] = useState("");
+  if (saved)
+    return (
+      <div>
+        <p>
+          {t(
+            "Your entry was created successfully. What would you like to do next?",
+          )}
+        </p>
+        <div className="created-actions">
+          <button className="button secondary" onClick={onDone}>
+            {t("Close")}
+          </button>
+          {gap > 0 && (
+            <button
+              className="button primary"
+              onClick={() => {
+                setSaved(false);
+                setId(crypto.randomUUID());
+                setAmount(String(gap / 100));
+              }}
+            >
+              {t("Add another")}
+            </button>
+          )}
+        </div>
+      </div>
+    );
   return (
     <form
       className="form"
@@ -1027,7 +1066,7 @@ function RecordFunding({
               ? `Opening ledger import ${postedDate} · Original date unknown`
               : "Previously unrecorded funding",
           });
-          if (saved) onDone();
+          if (saved) setSaved(true);
         } catch (e) {
           setError(
             t(

@@ -69,14 +69,14 @@ it("queues deletions with undo and keeps saved history until final save", async 
   render(
     <MemberPaymentTable data={demo} member={demo.members[1]} onSave={save} />,
   );
-  await u.click(screen.getByRole("button", { name: "Delete payment ৳2,000" }));
+  await u.click(screen.getByRole("button", { name: "Archive payment ৳2,000" }));
   expect(save).not.toHaveBeenCalled();
-  expect(screen.getByText(/Queued deletion/)).toBeTruthy();
+  expect(screen.getByText(/Queued archive/)).toBeTruthy();
   await u.click(screen.getByRole("button", { name: "Undo change" }));
   expect(
-    screen.getByRole("button", { name: "Delete payment ৳2,000" }),
+    screen.getByRole("button", { name: "Archive payment ৳2,000" }),
   ).toBeTruthy();
-  await u.click(screen.getByRole("button", { name: "Delete payment ৳2,000" }));
+  await u.click(screen.getByRole("button", { name: "Archive payment ৳2,000" }));
   await u.click(screen.getByRole("button", { name: "Review changes" }));
   await u.click(screen.getByRole("button", { name: "Save all changes" }));
   expect(save).toHaveBeenCalledWith("m1", [

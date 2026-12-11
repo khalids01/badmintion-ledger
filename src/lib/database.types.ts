@@ -226,6 +226,15 @@ export type Database = {
       [_ in never]: never;
     };
     Functions: {
+      set_transaction_archive: {
+        Args: {
+          target_id: string;
+          archived: boolean;
+          expected_updated_at: string;
+          reason?: string;
+        };
+        Returns: undefined;
+      };
       apply_ai_changes: { Args: { operations: Json }; Returns: number };
       save_member_payments: {
         Args: { target_member: string; changes: Json };

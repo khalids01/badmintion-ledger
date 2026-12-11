@@ -9,12 +9,14 @@ export function MemberStatement({
   member,
   onTransaction,
   onSavePayment,
+  onRestorePayment,
   busy,
 }: {
   data: Ledger;
   member: Member;
   onTransaction?: (transaction: Transaction) => void;
   onSavePayment?: SavePaymentBatch;
+  onRestorePayment?: (tx: Transaction) => Promise<boolean>;
   busy?: boolean;
 }) {
   const balance = calculate(data).members[member.id];
@@ -138,6 +140,7 @@ export function MemberStatement({
         member={member}
         onTransaction={onTransaction}
         onSave={onSavePayment}
+        onRestore={onRestorePayment}
         busy={busy}
       />
     </div>

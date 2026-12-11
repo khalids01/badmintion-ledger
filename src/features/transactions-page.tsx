@@ -1,3 +1,5 @@
+import { useState } from "react";
+import { TransactionArchive } from "../components/transaction-archive";
 import { DatePicker } from "../components/ui/date-picker";
 import { t } from "../lib/i18n";
 import { labels } from "../lib/labels";
@@ -39,10 +41,47 @@ export function TransactionsPage({
     setAdvanced,
   } = workspace;
 
+  const [showArchive, setShowArchive] = useState(false);
+  const tabs = (
+    <div className="section-tabs">
+      <button
+        className={!showArchive ? "active" : ""}
+        onClick={() => setShowArchive(false)}
+      >
+        {t("Active transactions")}
+      </button>
+      <button
+        className={showArchive ? "active" : ""}
+        onClick={() => setShowArchive(true)}
+      >
+        {t("Archived")} ({data.transactions.filter((tx) => tx.voided_at).length}
+        )
+      </button>
+    </div>
+  );
+  if (showArchive)
+    return (
+      <section className="panel">
+        {tabs}
+        <div style={{ padding: 18 }}>
+          <TransactionArchive
+            data={data}
+            onRestore={
+              readOnly
+                ? undefined
+                : (tx) => workspace.archiveTransaction(tx, true)
+            }
+            onOpen={onOpenTx}
+            busy={workspace.busy}
+          />
+        </div>
+      </section>
+    );
   const groups = groupTransactionsByDate(filtered);
 
   return (
     <section className="panel">
+      {tabs}
       <div className="filters">
         <label className="search">
           <Search size={18} />
@@ -106,9 +145,18 @@ export function TransactionsPage({
               ))}
             </select>
             <div className="date-filters">
-              <DatePicker label={t("From date")} value={from} onValueChange={setFrom}/>
+              <DatePicker
+                label={t("From date")}
+                value={from}
+                onValueChange={setFrom}
+              />
               <span className="muted">–</span>
-              <DatePicker label={t("To date")} value={to} min={from} onValueChange={setTo}/>
+              <DatePicker
+                label={t("To date")}
+                value={to}
+                min={from}
+                onValueChange={setTo}
+              />
             </div>
           </div>
         )}
@@ -149,7 +197,9 @@ export function TransactionsPage({
       )}
       {readOnly && (
         <p className="form-hint" style={{ padding: "12px 18px" }}>
-          {t("Only the administrator can edit or void transactions.")}
+          {t(
+            "Only the administrator can edit, archive or restore transactions.",
+          )}
         </p>
       )}
     </section>

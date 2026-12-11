@@ -171,7 +171,7 @@ export function AiProposalCard({
                       : op.action === "delete"
                         ? op.table === "members"
                           ? "Archive member"
-                          : "Delete transaction"
+                          : "Archive transaction"
                         : "Edit",
                   )}{" "}
                   · {t(op.table === "members" ? "Member" : "Transaction")}
@@ -181,7 +181,7 @@ export function AiProposalCard({
                     {t(
                       op.table === "members"
                         ? "Member will be archived; payment history stays."
-                        : "Transaction will be removed from totals; history stays.",
+                        : "Transaction will move to Archived and stop affecting totals until restored.",
                     )}
                   </p>
                 )}

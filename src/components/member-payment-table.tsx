@@ -1,3 +1,4 @@
+import { TransactionArchive } from "./transaction-archive";
 import { useEffect, useRef, useState } from "react";
 import { Plus, Pencil, Trash2, Undo2 } from "lucide-react";
 import { day, minor, money } from "../lib/accounting";
@@ -27,18 +28,23 @@ import { ConfirmDialog } from "./ui/alert-dialog";
 
 function PaymentNote({ tx }: { tx: Transaction }) {
   const note = paymentNote(tx);
-  const [open,setOpen]=useState(false);
+  const [open, setOpen] = useState(false);
   if (!note) return <span className="payment-note-empty">—</span>;
   if (note.length <= 100 && note.split("\n").length <= 2)
     return <p className="payment-note-text">{note}</p>;
   return (
-    <details className="payment-note-details" onToggle={e=>setOpen(e.currentTarget.open)}>
+    <details
+      className="payment-note-details"
+      onToggle={(e) => setOpen(e.currentTarget.open)}
+    >
       <summary>
         <span className="payment-note-preview">
           {note.split("\n")[0].slice(0, 100)}
           {note.split("\n")[0].length > 100 ? "…" : ""}
         </span>
-        <span className="payment-note-toggle">{t(open ? "Hide full note" : "Show full note")}</span>
+        <span className="payment-note-toggle">
+          {t(open ? "Hide full note" : "Show full note")}
+        </span>
       </summary>
       <p className="payment-note-text">{note}</p>
     </details>
@@ -48,7 +54,7 @@ const blank: PaymentDraft = { amount: "", date: "", purpose: "", note: "" };
 const actionLabels = {
   create: "New payment",
   update: "Edited payment",
-  delete: "Deleted payment",
+  delete: "Archived payment",
 };
 function dateLabel(tx: Transaction) {
   return isOriginalDateUnknown(tx) ? "—" : day(tx.transaction_date);
@@ -57,15 +63,18 @@ export function MemberPaymentTable({
   data,
   member,
   onSave,
+  onRestore,
   busy = false,
   onTransaction,
 }: {
   data: Ledger;
   member: Member;
   onSave?: SavePaymentBatch;
+  onRestore?: (tx: Transaction) => Promise<boolean>;
   busy?: boolean;
   onTransaction?: (tx: Transaction) => void;
 }) {
+  const [showArchive, setShowArchive] = useState(false);
   const storageKey = `ledger-payment-drafts:${member.owner_id}:${member.id}`;
   const [changes, setChanges] = useState<PaymentChange[]>(() =>
     onSave
@@ -200,8 +209,43 @@ export function MemberPaymentTable({
       0,
     ),
     draftTotal = rows.reduce((sum, tx) => sum + minor(tx.amount), 0);
+  const archiveCount = data.transactions.filter(
+    (tx) =>
+      tx.voided_at &&
+      (tx.member_id === member.id || tx.paid_by_member_id === member.id),
+  ).length;
+  const archiveTabs = (
+    <div className="section-tabs">
+      <button
+        className={!showArchive ? "active" : ""}
+        onClick={() => setShowArchive(false)}
+      >
+        {t("Active payments")}
+      </button>
+      <button
+        className={showArchive ? "active" : ""}
+        onClick={() => setShowArchive(true)}
+      >
+        {t("Archived")} ({archiveCount})
+      </button>
+    </div>
+  );
+  if (showArchive)
+    return (
+      <section className="member-payments">
+        {archiveTabs}
+        <TransactionArchive
+          data={data}
+          memberId={member.id}
+          onRestore={onRestore}
+          onOpen={onTransaction}
+          busy={disabled}
+        />
+      </section>
+    );
   return (
     <section className="member-payments">
+      {archiveTabs}
       <div className="member-payments-heading">
         <h3>{t("Payments")}</h3>
         {onSave && (
@@ -404,7 +448,7 @@ export function MemberPaymentTable({
                   <div>
                     <h5>{t("After")}</h5>
                     {change.action === "delete" ? (
-                      <p>{t("Removed from totals; history kept.")}</p>
+                      <p>{t("Moved to Archived; excluded until restored.")}</p>
                     ) : (
                       <>
                         <strong>{money(minor(change.after.amount))}</strong>
@@ -515,7 +559,7 @@ export function MemberPaymentTable({
                           className="icon-button"
                           disabled={disabled}
                           aria-label={
-                            t("Delete payment") + " " + money(minor(tx.amount))
+                            t("Archive payment") + " " + money(minor(tx.amount))
                           }
                           onClick={() => remove(tx)}
                         >
@@ -564,7 +608,7 @@ export function MemberPaymentTable({
             .map((change) => (
               <div key={change.id}>
                 <span>
-                  {t("Queued deletion")}: {money(minor(change.before!.amount))}
+                  {t("Queued archive")}: {money(minor(change.before!.amount))}
                 </span>
                 <button
                   className="text-button"

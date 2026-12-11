@@ -348,7 +348,7 @@ export function TransactionForm({
     >
       {record?.voided_at && (
         <div className="error-banner">
-          {t("Voided:")} {record.void_reason}
+          {t("Archived:")} {record.void_reason}
         </div>
       )}
       {linked && (
@@ -749,7 +749,7 @@ export function TransactionForm({
         <div className="form-actions">
           {record && (
             <button type="button" className="button danger" onClick={onVoid}>
-              {t("Void transaction")}
+              {t("Archive transaction")}
             </button>
           )}
           <button disabled={busy} className="button primary" type="submit">
@@ -1149,26 +1149,24 @@ export function VoidForm({
         const reason = String(
           new FormData(e.currentTarget).get("reason"),
         ).trim();
-        if (reason) onSave(reason);
+        onSave(reason || "Kept for later recovery");
       }}
     >
       <p>
         {t(
-          "This entry will be excluded from all balances. Its original details and your reason remain in the history.",
+          "This entry will be excluded from all balances. You can view and restore it in Archived at any time.",
         )}
       </p>
       <label>
-        {t("Reason")}
+        {t("Reason (optional)")}
         <textarea
-          required
           name="reason"
-          minLength={3}
           maxLength={1000}
-          placeholder={t("Why is this transaction being voided?")}
+          placeholder={t("Why are you archiving this entry?")}
         />
       </label>
       <button className="button danger" disabled={busy}>
-        {busy ? t("Voiding…") : t("Confirm void transaction")}
+        {busy ? t("Archiving…") : t("Confirm archive")}
       </button>
     </form>
   );

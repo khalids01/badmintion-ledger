@@ -27,7 +27,7 @@ export function TxDetail({ ledger, tx }: { ledger: Ledger; tx: Transaction }) {
     <div className="member-statement">
       {tx.voided_at && (
         <div className="error-banner">
-          {t("Voided:")} {tx.void_reason}
+          {t("Archived:")} {tx.void_reason}
         </div>
       )}
       <div className="member-detail-hero">
@@ -76,16 +76,23 @@ export function TxDetail({ ledger, tx }: { ledger: Ledger; tx: Transaction }) {
           </div>
         ) : null}
         {withoutLink(tx.notes) && (
-          <div>
+          <div className="statement-note-row">
             <dt>{t("Notes")}</dt>
-            <dd style={{ textAlign: "right", maxWidth: "60%" }}>
+            <dd
+              style={{
+                textAlign: "left",
+                maxWidth: "100%",
+                whiteSpace: "pre-wrap",
+                overflowWrap: "break-word",
+              }}
+            >
               {withoutLink(tx.notes)}
             </dd>
           </div>
         )}
       </dl>
       <p className="form-hint">
-        {t("Only the administrator can edit or void transactions.")}
+        {t("Only the administrator can edit, archive or restore transactions.")}
       </p>
     </div>
   );

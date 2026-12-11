@@ -16,6 +16,7 @@ export function MemberDetail({
   onRecordPayment,
   onEditMember,
   onSavePayment,
+  onRestorePayment,
   busy,
 }: {
   data: Ledger;
@@ -25,6 +26,7 @@ export function MemberDetail({
   onRecordPayment?: (member: Member) => void;
   onEditMember?: (member: Member) => void;
   onSavePayment?: SavePaymentBatch;
+  onRestorePayment?: (tx: Transaction) => Promise<boolean>;
   busy?: boolean;
 }) {
   const totals = calculate(data);
@@ -70,6 +72,7 @@ export function MemberDetail({
         member={member}
         onTransaction={onTransaction}
         onSavePayment={onSavePayment}
+        onRestorePayment={onRestorePayment}
         busy={busy}
       />
 
