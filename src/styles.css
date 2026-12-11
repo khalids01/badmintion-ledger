@@ -2799,3 +2799,18 @@ button.tx-row:hover {
   .member-payments-table tfoot, .member-payments-table tfoot tr { display: block; }
   .member-payments-table tfoot tr { display: flex; justify-content: space-between; align-items: center; }
 }
+
+.chat-token-usage { display:flex; align-items:center; gap:8px; color:var(--text-faint); font-size:11px; margin:8px 0; font-variant-numeric:tabular-nums; }
+.chat-token-usage > span { display:inline-flex; align-items:center; gap:4px; }
+.ai-proposal { border:1px solid var(--line-strong); border-radius:12px; padding:14px; background:var(--surface); margin:12px 0; min-width:0; }
+.ai-proposal-heading { display:flex; flex-wrap:wrap; justify-content:space-between; gap:8px; }
+.ai-proposal-heading > span, .ai-proposal > small { color:var(--text-muted); font-size:12px; }
+.ai-proposal > p { margin:8px 0; }
+.ai-proposal-operations { margin:12px 0; max-height:50dvh; overflow-y:auto; }
+.ai-proposal-operation { padding:12px 0; border-top:1px solid var(--line); }
+.ai-proposal-operation h4 { margin:0 0 8px; font-size:14px; }
+.ai-proposal-operation dl > div { display:grid; grid-template-columns:85px minmax(0,1fr); gap:10px; padding:5px 0; }
+.ai-proposal-operation dt { color:var(--text-muted); font-size:12px; }
+.ai-proposal-operation dd { min-width:0; white-space:pre-wrap; overflow-wrap:break-word; font-size:13px; }
+.ai-value-before { color:var(--text-muted); }
+.ai-proposal-actions { display:flex; flex-wrap:wrap; gap:8px; margin-top:12px; }

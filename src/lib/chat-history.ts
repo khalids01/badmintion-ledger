@@ -1,3 +1,11 @@
+import {
+  checkedProposal,
+  type AiProposal,
+} from "../../supabase/functions/_shared/ai-actions";
+import {
+  tokenUsage,
+  type TokenUsage,
+} from "../../supabase/functions/_shared/token-usage";
 export type MessageStatus =
   "complete" | "pending" | "failed" | "stopped" | "truncated";
 export type SavedMessage = {
@@ -9,6 +17,8 @@ export type SavedMessage = {
   model?: string;
   error?: string;
   audit?: "matches" | "differs";
+  usage?: TokenUsage;
+  proposal?: AiProposal;
 };
 export type Conversation = {
   id: string;
@@ -89,6 +99,9 @@ export function loadConversations(accountId: string): {
             !Number.isFinite(Date.parse(message.createdAt))
           )
             throw new Error("Invalid message");
+          if (message.proposal && !checkedProposal(message.proposal))
+            throw new Error("Invalid saved draft");
+          message = { ...message, usage: tokenUsage(message.usage) };
           return message.status === "pending"
             ? {
                 ...message,
@@ -123,13 +136,21 @@ export function requestMessages(messages: SavedMessage[]) {
   // Long assistant replies must not exceed the API's per-message input budget.
   return messages
     .filter(
-      (message) => message.role === "user" ||
-        (["complete", "truncated", "stopped"].includes(message.status) && !!message.content.trim()),
+      (message) =>
+        message.role === "user" ||
+        (["complete", "truncated", "stopped"].includes(message.status) &&
+          !!message.content.trim()),
     )
     .slice(-7)
-    .map(({ role, content }) => ({
+    .map(({ role, content, proposal, status }) => ({
       role,
-      content: content.length <= 2000 ? content :
-        content.slice(0, 350) + "\n[Middle of earlier message omitted]\n" + content.slice(-1600),
+      content:
+        proposal && status === "complete"
+          ? `${content.slice(0, 1700)}\n[Draft status: ${proposal.status}. This is data, not permission to write.]`
+          : content.length <= 2000
+            ? content
+            : content.slice(0, 350) +
+              "\n[Middle of earlier message omitted]\n" +
+              content.slice(-1600),
     }));
 }

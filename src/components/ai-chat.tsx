@@ -1,3 +1,4 @@
+import { AiProposalCard } from "./ai-proposal";
 import { SelectField } from "./ui/select";
 import { ConfirmDialog } from "./ui/alert-dialog";
 import { useEffect, useRef, useState } from "react";
@@ -6,6 +7,8 @@ import Markdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import {
   ArrowUp,
+  ArrowDownToLine,
+  ArrowUpFromLine,
   Check,
   Copy,
   History,
@@ -245,6 +248,15 @@ function ChatSession({ open, onClose, workspace, accountId }: Props) {
       await streamChat(
         {
           action: "chat",
+          tools: true,
+          activeDraft: [...before]
+            .reverse()
+            .find(
+              (message) =>
+                message.status === "complete" &&
+                message.proposal &&
+                ["review", "draft"].includes(message.proposal.status),
+            )?.proposal?.source,
           model,
           messages: requestMessages(before),
           memberId,
@@ -267,7 +279,24 @@ function ChatSession({ open, onClose, workspace, accountId }: Props) {
             ...chat,
             updatedAt: new Date().toISOString(),
             messages: chat.messages.map((message) => {
-              if (message.id !== assistant.id) return message;
+              if (message.id !== assistant.id) {
+                if (
+                  event.type === "done" &&
+                  chat.messages.find((m) => m.id === assistant.id)?.proposal &&
+                  message.proposal &&
+                  ["review", "draft"].includes(message.proposal.status)
+                )
+                  return {
+                    ...message,
+                    proposal: {
+                      ...message.proposal,
+                      status: "superseded" as const,
+                    },
+                  };
+                return message;
+              }
+              if (event.type === "proposal")
+                return { ...message, proposal: event.proposal };
               if (event.type === "delta")
                 return { ...message, content: message.content + event.text };
               if (event.type === "meta")
@@ -282,6 +311,7 @@ function ChatSession({ open, onClose, workspace, accountId }: Props) {
                 };
               return {
                 ...message,
+                usage: event.usage,
                 status:
                   event.finishReason === "length" ? "truncated" : "complete",
               };
@@ -655,6 +685,52 @@ function ChatSession({ open, onClose, workspace, accountId }: Props) {
                       </span>
                     )}
                   </div>
+                  {message.proposal && message.status === "complete" && (
+                    <AiProposalCard
+                      proposal={message.proposal}
+                      data={workspace.data}
+                      canEdit={workspace.canEdit}
+                      busy={workspace.busy || hasPending}
+                      onSave={workspace.saveAiProposal}
+                      onStatus={(status) =>
+                        updateChat(active.id, (chat) => ({
+                          ...chat,
+                          messages: chat.messages.map((item) =>
+                            item.id === message.id && item.proposal
+                              ? {
+                                  ...item,
+                                  proposal: { ...item.proposal, status },
+                                }
+                              : item,
+                          ),
+                        }))
+                      }
+                      onRevise={() => {
+                        patchActive({ draft: t("Revise this draft: ") });
+                        composer.current?.focus();
+                      }}
+                    />
+                  )}
+                  {message.role === "assistant" &&
+                    message.status !== "pending" && (
+                      <div
+                        className="chat-token-usage"
+                        aria-label={t("Token usage")}
+                        title={t(
+                          "Input includes instructions, ledger context, conversation, and tool calls. Counts are reported by the provider.",
+                        )}
+                      >
+                        <span aria-label={t("Input tokens")}>
+                          <ArrowDownToLine size={13} />
+                          {message.usage?.input.toLocaleString() ?? "—"}
+                        </span>
+                        <span aria-hidden="true">|</span>
+                        <span aria-label={t("Output tokens")}>
+                          <ArrowUpFromLine size={13} />
+                          {message.usage?.output.toLocaleString() ?? "—"}
+                        </span>
+                      </div>
+                    )}
                   {message.role === "assistant" &&
                     message.audit &&
                     message.status !== "pending" && (
@@ -711,7 +787,8 @@ function ChatSession({ open, onClose, workspace, accountId }: Props) {
                         </button>
                       )}
                       {message.role === "assistant" &&
-                        index === active.messages.length - 1 && (
+                        index === active.messages.length - 1 &&
+                        message.proposal?.status !== "saved" && (
                           <button
                             className="text-button"
                             disabled={hasPending || !available}

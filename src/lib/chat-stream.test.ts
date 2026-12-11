@@ -47,3 +47,16 @@ it("marks a disconnected upstream as an error rather than a complete response", 
   expect(text).toContain('"type":"error"');
   expect(text).not.toContain('"type":"done"');
 });
+it("reads provider token counts from the final usage chunk", async () => {
+  const response = chatStream(
+    new Response(
+      'data: {"choices":[{"delta":{"content":"Answer"},"finish_reason":"stop"}]}\n\ndata: {"choices":[],"x_groq":{"usage":{"prompt_tokens":123,"completion_tokens":45}}}\n\ndata: [DONE]\n\n',
+    ),
+    {},
+    {},
+  );
+  const data = [];
+  for await (const frame of sseData(response.body!))
+    data.push(JSON.parse(frame));
+  expect(data.at(-1).usage).toEqual({ input: 123, output: 45 });
+});

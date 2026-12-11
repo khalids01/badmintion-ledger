@@ -226,6 +226,7 @@ export type Database = {
       [_ in never]: never;
     };
     Functions: {
+      apply_ai_changes: { Args: { operations: Json }; Returns: number };
       save_member_payments: {
         Args: { target_member: string; changes: Json };
         Returns: number;

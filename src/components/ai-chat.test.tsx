@@ -223,3 +223,94 @@ it("keeps mobile history visible, member selection in the header and model selec
   await u.click(history);
   expect(history).toHaveAttribute("aria-expanded", "true");
 });
+it("shows real token counts and recovers an AI draft for later review without automatically applying it", async () => {
+  const { buildProposal } =
+    await import("../../supabase/functions/_shared/ai-actions");
+  const proposal = buildProposal(
+    demo,
+    {
+      summary: "Cork payment",
+      operations: [
+        {
+          table: "transactions",
+          action: "create",
+          fields: {
+            type: "contribution",
+            member_id: "m1",
+            amount: "500",
+            note: "Cork",
+          },
+        },
+      ],
+    },
+    "demo",
+  );
+  workspace.canEdit = true;
+  workspace.saveAiProposal = vi.fn(async () => true);
+  vi.mocked(streamChat).mockImplementation(async (_body, emit) => {
+    emit({ type: "meta", model: "model-a", asOf: "now", checks: [] });
+    emit({ type: "proposal", proposal });
+    emit({ type: "delta", text: "Draft ready for review." });
+    emit({ type: "done", usage: { input: 1234, output: 56 } });
+  });
+  const view = mount();
+  await send("Record 500 from Rakib");
+  expect(await screen.findByText("Review AI changes")).toBeTruthy();
+  expect(screen.getByLabelText("Input tokens").textContent).toContain("1,234");
+  expect(screen.getByLabelText("Output tokens").textContent).toContain("56");
+  const u = userEvent.setup();
+  await u.click(screen.getByRole("button", { name: "Save draft for later" }));
+  expect(workspace.saveAiProposal).not.toHaveBeenCalled();
+  view.unmount();
+  mount();
+  expect(
+    await screen.findByRole("button", { name: "Review draft" }),
+  ).toBeTruthy();
+  await u.click(screen.getByRole("button", { name: "Review draft" }));
+  await u.click(screen.getByRole("button", { name: "Save all changes" }));
+  expect(workspace.saveAiProposal).toHaveBeenCalledOnce();
+  expect(await screen.findByText("Changes saved")).toBeTruthy();
+});
+it("sends the active draft for correction, replaces the old draft, and cancels without writing", async () => {
+  const { buildProposal } =
+    await import("../../supabase/functions/_shared/ai-actions");
+  const draft = (amount: string) =>
+    buildProposal(
+      demo,
+      {
+        summary: "Payment draft " + amount,
+        operations: [
+          {
+            table: "transactions",
+            action: "create",
+            fields: { type: "contribution", member_id: "m1", amount },
+          },
+        ],
+      },
+      "demo",
+    );
+  const first = draft("500"),
+    second = draft("700");
+  workspace.canEdit = true;
+  workspace.saveAiProposal = vi.fn(async () => true);
+  let turn = 0;
+  vi.mocked(streamChat).mockImplementation(async (body, emit) => {
+    if (turn) expect(body.activeDraft).toEqual(first.source);
+    emit({ type: "proposal", proposal: turn++ ? second : first });
+    emit({ type: "delta", text: "Please review this draft." });
+    emit({ type: "done", usage: { input: 50, output: 20 } });
+  });
+  mount();
+  await send("Record 500 from Rakib");
+  const u = userEvent.setup();
+  await u.click(screen.getByRole("button", { name: "Ask for corrections" }));
+  await u.type(screen.getByLabelText("Your question"), "make it 700");
+  await u.click(screen.getByRole("button", { name: "Send" }));
+  expect(await screen.findByText("Replaced by a newer draft")).toBeTruthy();
+  expect(
+    screen.getAllByRole("button", { name: "Save all changes" }),
+  ).toHaveLength(1);
+  await u.click(screen.getByRole("button", { name: "Cancel draft" }));
+  expect(screen.getByText("Draft cancelled")).toBeTruthy();
+  expect(workspace.saveAiProposal).not.toHaveBeenCalled();
+});

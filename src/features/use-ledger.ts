@@ -1,3 +1,4 @@
+import type { AiProposal } from "../../supabase/functions/_shared/ai-actions";
 import { useEffect, useMemo, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import type { Session } from "@supabase/supabase-js";
@@ -280,6 +281,30 @@ export function useLedger(
     }
   }
 
+  async function saveAiProposal(proposal: AiProposal): Promise<boolean> {
+    if (busy || !isAdmin || !["review", "draft"].includes(proposal.status))
+      return false;
+    setBusy(true);
+    try {
+      if (!online)
+        throw new Error(
+          "You are offline. Reconnect and try again. Your form is preserved.",
+        );
+      const result = await supabase!.rpc("apply_ai_changes", {
+        operations: proposal.operations,
+      });
+      if (result.error) throw result.error;
+      await client.invalidateQueries({ queryKey: ["ledger"] });
+      setToast("Saved successfully");
+      return true;
+    } catch (e) {
+      notify(e);
+      return false;
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function savePaymentBatch(
     memberId: string,
     changes: PaymentChange[],
@@ -450,6 +475,8 @@ export function useLedger(
     setChartWeeks,
     save,
     savePaymentBatch,
+    saveAiProposal,
+    canEdit: isAdmin,
     assign,
     selectMyMember,
     go,

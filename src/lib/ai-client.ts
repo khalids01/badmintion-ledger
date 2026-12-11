@@ -1,3 +1,8 @@
+import {
+  checkedProposal,
+  type AiProposal,
+} from "../../supabase/functions/_shared/ai-actions";
+import type { TokenUsage } from "../../supabase/functions/_shared/token-usage";
 import { supabase } from "./supabase";
 import { sseData } from "../../supabase/functions/_shared/sse";
 export type ChatMessage = {
@@ -14,8 +19,9 @@ export type ChatStreamEvent =
       asOf: string;
       checks: { field: string; matches: boolean }[];
     }
+  | { type: "proposal"; proposal: AiProposal }
   | { type: "delta"; text: string }
-  | { type: "done"; finishReason?: string };
+  | { type: "done"; finishReason?: string; usage?: TokenUsage };
 export async function askBackend(
   body: Record<string, unknown>,
   signal?: AbortSignal,
@@ -58,7 +64,7 @@ export async function streamChat(
       checks: response.checks || [],
     });
     onEvent({ type: "delta", text: response.answer });
-    onEvent({ type: "done" });
+    onEvent({ type: "done", usage: response.usage });
     return;
   }
   if (!response.body) throw new Error("Response interrupted. Please retry.");
@@ -66,6 +72,8 @@ export async function streamChat(
     text = "";
   for await (const frame of sseData(response.body, signal)) {
     const event = JSON.parse(frame);
+    if (event.type === "proposal" && !checkedProposal(event.proposal))
+      throw new Error("The AI draft was invalid. Please ask again.");
     if (event.type === "error")
       throw new Error(event.message || "Response interrupted. Please retry.");
     if (event.type === "delta") {
@@ -76,7 +84,8 @@ export async function streamChat(
         throw new Error("Response interrupted. Please retry.");
     }
     if (event.type === "done") done = true;
-    if (["meta", "delta", "done"].includes(event.type)) onEvent(event);
+    if (["meta", "delta", "done", "proposal"].includes(event.type))
+      onEvent(event);
   }
   if (!done || !text.trim())
     throw new Error("Response interrupted. Please retry.");

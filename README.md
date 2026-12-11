@@ -59,3 +59,10 @@ Open http://localhost:3000. Run `npm test`, `npm run lint`, and `npm run build` 
 [Publishing updates](docs/releases.md) · Database migrations: `supabase/migrations/`
 
 Temporary players can contribute any amount and are not selected by default for fee assignments. Existing payments have an **Apply to loan repayment** action; this adds only the repayment. **Screenshot** saves the current page or open details as a PNG, while **CSV export** downloads ledger data.
+
+
+AI chat shows the provider-reported input and output token counts for each reply. Input includes system instructions, ledger context, history and tool calls. Missing provider usage is shown as “—”, never estimated. Context uses complete computed balances, a compact set of details, short recent history, and bounded on-demand record lookup.
+
+Administrators can ask AI to prepare changes to payments, expenses, and member names/status/membership type. The AI only prepares drafts: **Save all changes** is a separate human action after inspecting before/after values. **Ask for corrections** sends the complete pending draft back for revision. **Save draft for later** keeps it with that account’s chat history on the current device; **Cancel draft** prevents applying it. Partial/interrupted responses cannot produce actionable cards. Approved read-only accounts can ask questions but cannot generate or apply edit drafts.
+
+Reviewed AI changes save atomically through `apply_ai_changes`, under existing administrator authorization and RLS. Record version checks reject conflicting edits; stable IDs make retries safe; deferred loan validation and linked repayment checks protect balances. Auth, signup, account permissions, category management and fee assignment are outside AI editing tools. `supabase/tests/ai_reviewed_changes.sql` verifies the save path using rolled-back disposable fixtures.

@@ -1,3 +1,4 @@
+import { tokenUsage, type TokenUsage } from "../_shared/token-usage.ts";
 import { sseData } from "../_shared/sse.ts";
 export function chatStream(
   upstream: Response,
@@ -15,6 +16,7 @@ export function chatStream(
               encoder.encode(`data: ${JSON.stringify(event)}\n\n`),
             );
         };
+        let usage: TokenUsage | undefined;
         let text = "",
           completed = false,
           finishReason = "";
@@ -28,6 +30,7 @@ export function chatStream(
             }
             const data = JSON.parse(frame);
             if (data.error) throw new Error("Provider failed");
+            usage = tokenUsage(data.usage || data.x_groq?.usage) || usage;
             const choice = data.choices?.[0];
             if (choice?.finish_reason) {
               completed = true;
@@ -41,7 +44,7 @@ export function chatStream(
             }
           }
           if (!completed || !text.trim()) throw new Error("Incomplete stream");
-          send({ type: "done", finishReason });
+          send({ type: "done", finishReason, usage });
         } catch {
           send({
             type: "error",
