@@ -89,7 +89,22 @@ jobs:
           CARGO_PROFILE_RELEASE_OPT_LEVEL: s
           CARGO_PROFILE_RELEASE_LTO: thin
           CARGO_PROFILE_RELEASE_CODEGEN_UNITS: "1"
-        run: npm run tauri -- android build --apk --target aarch64 --ci
+        run: |
+          for attempt in 1 2 3; do
+            build_log="$RUNNER_TEMP/android-build-$attempt.log"
+            set +e
+            npm run tauri -- android build --apk --target aarch64 --ci 2>&1 | tee "$build_log"
+            build_status=${PIPESTATUS[0]}
+            set -e
+            if [ "$build_status" -eq 0 ]; then
+              exit 0
+            fi
+            if [ "$attempt" -eq 3 ] || ! grep -Eqi 'Received status code 429|Too Many Requests|Could not GET|Connection timed out' "$build_log"; then
+              exit "$build_status"
+            fi
+            echo "Temporary dependency download failure; retrying in $((attempt * 30)) seconds."
+            sleep "$((attempt * 30))"
+          done
       - name: Collect APK and checksum
         env:
           ANDROID_SIGNING_KEY_BASE64: ${{ github.event_name != 'pull_request' && secrets.ANDROID_SIGNING_KEY_BASE64 || '' }}
