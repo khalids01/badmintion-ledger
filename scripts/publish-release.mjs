@@ -19,7 +19,47 @@ for (const name of expected) {
     throw new Error("Empty release artifact: " + name);
 }
 const notes = fs.readFileSync("RELEASE_NOTES.md", "utf8").trim();
-const names = [...expected];
+const signaturePath = path.join(
+  root,
+  "badminton-ledger-linux-x86_64.AppImage.sig",
+);
+const signed =
+  fs.existsSync(signaturePath) && fs.readFileSync(signaturePath, "utf8").trim();
+const downloadBase = `https://github.com/${repo}/releases/download/${tag}/`;
+fs.writeFileSync(
+  path.join(root, "update.json"),
+  JSON.stringify({
+    tag_name: tag,
+    body: notes,
+    appimage_signed: !!signed,
+    assets: expected.map((name) => ({
+      name,
+      browser_download_url: downloadBase + name,
+    })),
+  }),
+);
+if (signed)
+  fs.writeFileSync(
+    path.join(root, "latest.json"),
+    JSON.stringify({
+      version,
+      notes,
+      pub_date: new Date().toISOString(),
+      platforms: {
+        "linux-x86_64": {
+          signature: signed,
+          url: downloadBase + "badminton-ledger-linux-x86_64.AppImage",
+        },
+      },
+    }),
+  );
+const names = [
+  ...expected,
+  "update.json",
+  ...(signed
+    ? ["badminton-ledger-linux-x86_64.AppImage.sig", "latest.json"]
+    : []),
+];
 fs.writeFileSync(
   path.join(root, "SHA256SUMS.txt"),
   names

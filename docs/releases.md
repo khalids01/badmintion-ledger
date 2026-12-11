@@ -25,3 +25,6 @@ Android builds use the release profile with size optimization and symbols stripp
 Android projects are generated in CI. After local `tauri android init`, run `node scripts/configure-android.mjs` to install the native safe-area activity and launcher resources before building.
 
 Linux builds run on Ubuntu 22.04 and use `tauri build --bundles deb,appimage --ci`. No new signing secret is needed for Linux. Branch and pull-request builds provide both installers as Actions artifacts. Linux and Android share the existing Supabase project and permissions.
+
+
+Each release includes `update.json` for native update checks without GitHub REST API rate limits. If `TAURI_SIGNING_PRIVATE_KEY` is configured, Linux CI signs the AppImage and publishes its `.sig` plus Tauri `latest.json` for signature-verified in-place AppImage updates. Existing signing keys must be preserved; optionally configure `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` if the key is password protected. DEB installations download the DEB for system installation; Android downloads the signed APK for user-confirmed installation. No GitHub API token is shipped in clients.

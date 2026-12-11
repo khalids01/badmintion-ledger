@@ -1,7 +1,7 @@
 {
   "identifier": "desktop-updates",
-  "description": "Check signed desktop updates and restart after installation",
+  "description": "Allow signature-verified updates and restart for the Linux desktop app",
   "windows": ["main"],
-  "platforms": ["macOS", "windows", "linux"],
+  "platforms": ["linux"],
   "permissions": ["updater:default", "process:allow-restart"]
 }

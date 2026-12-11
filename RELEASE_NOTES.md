@@ -1,9 +1,5 @@
-Add recoverable archives for payments, expenses, loans and repayments. Archived entries stay out of balances, reports, active exports and AI context. Browse and search Archived from Transactions or a member's payment view, then restore entries without changing their amounts, dates or notes. Administrators alone can archive/restore; loan and linked-repayment safeguards still apply. Archive/restore reasons and timestamps are preserved.
+Fix update checks failing on Android and Linux when GitHub's shared API quota is exhausted. Update checks now use native HTTPS and static release metadata, with native platform/package detection and a working manual Downloads fallback. Rate limits and missing metadata are no longer reported as an offline connection or as "up to date".
 
-Fix the table Columns picker with a properly spaced, keyboard-accessible checkbox popover. Widen desktop dialogs and show Close / Add another after creating information. Fix small-screen payment notes with responsive cards and expandable, left-aligned text.
+Android downloads the signed APK for normal system-confirmed installation. Debian/Ubuntu installations download the DEB for the system installer. Signed AppImage installations support signature-verified in-place update and restart. Linux release builds sign AppImages when the existing updater signing secret is configured, and publish both static and signed updater manifests.
 
-Queue multiple member payment changes, review before/after values, undo or recover drafts, and save the batch atomically.
-
-AI chat now displays provider-reported input/output token counts. Compact context and bounded record-lookup tools reduce repeated data. Administrators can ask AI to draft changes to payments, expenses and member details, review them, request corrections, save, cancel or keep a draft on their device. AI inference never writes directly to the ledger; explicit approval is required, with atomic saves, conflict checks and safe retries.
-
-Includes Android ARM64, Linux x86_64 DEB and AppImage downloads with checksums. Existing Android signing and application ID are preserved. macOS builds remain disabled.
+Install this version manually once if your existing updater cannot check for updates. Ledger data and Android application identity/signing remain unchanged.

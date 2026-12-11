@@ -57,6 +57,14 @@ jobs:
           test -s artifacts/badminton-ledger-linux-amd64.deb
           test -s artifacts/badminton-ledger-linux-x86_64.AppImage
           (cd artifacts && sha256sum badminton-ledger-linux-* > SHA256SUMS-linux.txt)
+      - name: Sign AppImage for automatic desktop updates when signing is configured
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ github.event_name != 'pull_request' && secrets.TAURI_SIGNING_PRIVATE_KEY || '' }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: |
+          if [ -n "$TAURI_SIGNING_PRIVATE_KEY" ]; then
+            npm run tauri -- signer sign --app-version "$(node -p 'require("./package.json").version')" artifacts/badminton-ledger-linux-x86_64.AppImage
+          fi
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
         with:
           name: badminton-ledger-linux-x86_64-${{ github.run_number }}

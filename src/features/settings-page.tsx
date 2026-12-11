@@ -4,14 +4,7 @@ import { ThemeControl } from "./theme";
 import { UpdateControl } from "./updates";
 import { AdminSettings } from "./club";
 import { PanelTitle } from "../components/ui-kit";
-import {
-  Receipt,
-  ChevronRight,
-  Plus,
-  LogOut,
-  Download,
-  Smartphone,
-} from "lucide-react";
+import { Receipt, ChevronRight, Plus, LogOut, Download } from "lucide-react";
 import type { LedgerWorkspace } from "./use-ledger";
 import type { Session } from "@supabase/supabase-js";
 import type { Category } from "../lib/types";
@@ -189,15 +182,6 @@ export function SettingsPage({
       <section className="panel">
         <PanelTitle title="Advanced" subtitle="Updates and device details." />
         <div className="settings-body">
-          <div
-            className="info-box"
-            style={{ display: "flex", gap: 10, alignItems: "center" }}
-          >
-            <Smartphone size={18} />
-            <span>
-              {t("Updates are installed through the desktop or Android app.")}
-            </span>
-          </div>
           <UpdateControl />
         </div>
       </section>

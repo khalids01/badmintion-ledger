@@ -12,6 +12,9 @@
       "allow": [
         {
           "url": "https://github.com/khalids01/badmintion-ledger/releases/download/**"
+        },
+        {
+          "url": "https://github.com/khalids01/badmintion-ledger/releases/latest"
         }
       ]
     },

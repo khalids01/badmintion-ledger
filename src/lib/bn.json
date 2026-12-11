@@ -745,5 +745,9 @@
   "Confirm archive": "আর্কাইভ নিশ্চিত করুন",
   "Transaction restored": "লেনদেন পুনরুদ্ধার হয়েছে",
   "Transaction archived": "লেনদেন আর্কাইভ হয়েছে",
-  "Transaction will move to Archived and stop affecting totals until restored.": "লেনদেন আর্কাইভে যাবে এবং পুনরুদ্ধারের আগে হিসাবে গণ্য হবে না।"
+  "Transaction will move to Archived and stop affecting totals until restored.": "লেনদেন আর্কাইভে যাবে এবং পুনরুদ্ধারের আগে হিসাবে গণ্য হবে না।",
+  "Download DEB": "DEB ডাউনলোড",
+  "Open Downloads": "ডাউনলোড খুলুন",
+  "Install the downloaded DEB using your system installer, then reopen the app. Your ledger stays synced.": "ডাউনলোড করা DEB সিস্টেমের ইনস্টলার দিয়ে ইনস্টল করে অ্যাপ আবার খুলুন। হিসাব সিঙ্ক থাকবে।",
+  "Download the APK, open it, and confirm installation in Android. Then reopen the app.": "APK ডাউনলোড করে খুলুন এবং Android-এ ইনস্টল নিশ্চিত করুন। তারপর অ্যাপ আবার খুলুন।"
 }

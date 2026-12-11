@@ -8,8 +8,8 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import { isTauri } from "@tauri-apps/api/core";
-import { getVersion } from "@tauri-apps/api/app";
+import { isTauri, invoke } from "@tauri-apps/api/core";
+import { getVersion, getBundleType } from "@tauri-apps/api/app";
 import { check, type Update } from "@tauri-apps/plugin-updater";
 import { relaunch } from "@tauri-apps/plugin-process";
 import { openUrl } from "@tauri-apps/plugin-opener";
@@ -47,8 +47,14 @@ export function newerVersion(candidate: string, current: string) {
   }
   return false;
 }
-const repository =
-  "https://api.github.com/repos/khalids01/badmintion-ledger/releases/latest";
+const downloads =
+  "https://github.com/khalids01/badmintion-ledger/releases/latest";
+const nativeApp = () =>
+  isTauri() ||
+  Boolean(
+    (globalThis as unknown as { __TAURI_INTERNALS__?: unknown })
+      .__TAURI_INTERNALS__,
+  );
 export function trustedDownload(url: string) {
   const u = new URL(url);
   if (
@@ -74,6 +80,8 @@ interface Updates {
   dismissed: boolean;
   mobile: boolean;
   linux: boolean;
+  installer: string;
+  openDownloads: () => Promise<void>;
 }
 const UpdatesContext = createContext<Updates | null>(null);
 export function UpdateProvider({ children }: { children: ReactNode }) {
@@ -89,12 +97,22 @@ export function UpdateProvider({ children }: { children: ReactNode }) {
     working = useRef(false),
     mounted = useRef(true),
     hasChecked = useRef(false);
-  const mobile = isTauri() && /android|iphone|ipad/i.test(navigator.userAgent);
-  const linux = isTauri() && !mobile && /linux/i.test(navigator.userAgent);
+  const [platform, setPlatform] = useState("");
+  const [installer, setInstaller] = useState("");
+  const mobile = platform === "android",
+    linux = platform === "linux";
+  async function openDownloads() {
+    try {
+      if (nativeApp()) await openUrl(downloads);
+      else window.open(downloads, "_blank", "noopener,noreferrer");
+    } catch (e) {
+      setError(String(e));
+    }
+  }
   async function checkUpdates() {
     if (working.current || status === "restart") return;
     hasChecked.current = true;
-    if (!isTauri()) {
+    if (!nativeApp()) {
       setStatus("browser");
       return;
     }
@@ -104,62 +122,98 @@ export function UpdateProvider({ children }: { children: ReactNode }) {
     try {
       const current = await getVersion();
       setCurrentVersion(current);
-      if (mobile || linux) {
-        const response = await fetch(repository, {
-          headers: { Accept: "application/vnd.github+json" },
-          signal: AbortSignal.timeout(15000),
-        });
-        if (response.status === 404) {
-          setStatus("current");
-          return;
-        }
-        if (!response.ok)
-          throw new Error(
-            "Could not check for updates. Try again when you are online.",
-          );
-        const release = await response.json();
-        if (!newerVersion(release.tag_name, current)) {
-          setStatus("current");
-          return;
-        }
-        const asset = release.assets?.find(
-          (a: { name: string }) =>
-            a.name ===
-            (linux
-              ? "badminton-ledger-linux-x86_64.AppImage"
-              : "badminton-ledger-android-arm64.apk"),
+      await update.current?.close();
+      update.current = null;
+      download.current = "";
+      setInstaller("");
+      const info = await invoke<{
+        platform: string;
+        arch: string;
+        release: {
+          tag_name: string;
+          body?: string;
+          draft?: boolean;
+          prerelease?: boolean;
+          appimage_signed?: boolean;
+          assets: { name: string; browser_download_url: string }[];
+        };
+      }>("check_release");
+      setPlatform(info.platform);
+      const release = info.release;
+      if (
+        !/^v?\d+\.\d+\.\d+$/.test(release.tag_name) ||
+        !Array.isArray(release.assets) ||
+        release.draft ||
+        release.prerelease
+      )
+        throw new Error(
+          "The update metadata is invalid. Open Downloads to update manually.",
         );
-        if (!asset)
-          throw new Error(
-            linux
-              ? "The Linux update is not ready yet. Try again later."
-              : "The Android update is not ready yet. Try again later.",
-          );
-        download.current = trustedDownload(asset.browser_download_url);
-        setVersion(release.tag_name.replace(/^v/, ""));
-        setNotes(release.body || "");
-      } else {
-        await update.current?.close();
-        update.current = null;
-        const candidate = await check({ timeout: 15000 });
-        if (!candidate) {
-          setStatus("current");
-          return;
-        }
-        update.current = candidate;
-        setVersion(candidate.version);
-        setNotes(candidate.body || "");
+      if (!newerVersion(release.tag_name, current)) {
+        setStatus("current");
+        return;
       }
+      if (!["android", "linux"].includes(info.platform))
+        throw new Error(
+          "Updates are available for Android and Linux. Open Downloads for available installers.",
+        );
+      if (
+        (info.platform === "linux" && info.arch !== "x86_64") ||
+        (info.platform === "android" && info.arch !== "aarch64")
+      )
+        throw new Error(
+          "No update installer is available for this device architecture.",
+        );
+      const bundle =
+        info.platform === "linux"
+          ? await getBundleType().catch(() => "unknown")
+          : "apk";
+      const name =
+        info.platform === "android"
+          ? "badminton-ledger-android-arm64.apk"
+          : bundle === "deb"
+            ? "badminton-ledger-linux-amd64.deb"
+            : "badminton-ledger-linux-x86_64.AppImage";
+      const asset = release.assets.find((a) => a.name === name);
+      if (!asset)
+        throw new Error(
+          "The update installer is not ready yet. Open Downloads or try again later.",
+        );
+      const url = trustedDownload(asset.browser_download_url);
+      if (
+        new URL(url).pathname !==
+        `/khalids01/badmintion-ledger/releases/download/${release.tag_name}/${name}`
+      )
+        throw new Error(
+          "The update download address does not match this release.",
+        );
+      download.current = url;
+      setVersion(release.tag_name.replace(/^v/, ""));
+      setNotes(release.body || "");
+      if (bundle === "appimage" && release.appimage_signed) {
+        const candidate = await check({ timeout: 15000 });
+        if (
+          !candidate ||
+          candidate.version !== release.tag_name.replace(/^v/, "")
+        )
+          throw new Error(
+            "The signed update is not ready yet. Open Downloads or try again later.",
+          );
+        update.current = candidate;
+        setInstaller("signed");
+      } else
+        setInstaller(
+          info.platform === "android"
+            ? "apk"
+            : bundle === "deb"
+              ? "deb"
+              : "appimage",
+        );
       setDismissed(false);
       setStatus("available");
     } catch (e) {
       if (mounted.current) {
         const detail = e instanceof Error ? e.message : String(e);
-        if (/404|not found/i.test(detail)) {
-          setStatus("current");
-          setError("");
-          return;
-        }
         setError(detail);
         setStatus("error");
       }
@@ -184,7 +238,7 @@ export function UpdateProvider({ children }: { children: ReactNode }) {
     working.current = true;
     setError("");
     try {
-      if (mobile || linux) {
+      if (installer !== "signed") {
         await openUrl(trustedDownload(download.current));
         return;
       }
@@ -247,6 +301,8 @@ export function UpdateProvider({ children }: { children: ReactNode }) {
         dismissed,
         mobile,
         linux,
+        installer,
+        openDownloads,
       }}
     >
       {children}
@@ -311,11 +367,13 @@ export function UpdateControl() {
             <Download size={15} />
             {state.status === "restart"
               ? t("Restart now")
-              : state.mobile
-                ? t("Download APK")
-                : state.linux
-                  ? t("Download AppImage")
-                  : t("Install & restart")}
+              : state.installer === "signed"
+                ? t("Install & restart")
+                : state.mobile
+                  ? t("Download APK")
+                  : state.installer === "deb"
+                    ? t("Download DEB")
+                    : t("Download AppImage")}
           </button>
         )}
         <button
@@ -328,16 +386,31 @@ export function UpdateControl() {
           {busy ? t("Please wait…") : t("Check for updates")}
         </button>
       </div>
-      {state.linux && state.status === "available" && (
-        <small>
-          {t(
-            "Download the AppImage, make it executable, and open it to use the new version. Your ledger stays synced.",
-          )}
-        </small>
+      {["error", "browser"].includes(state.status) && (
+        <button
+          className="button secondary"
+          onClick={() => void state.openDownloads()}
+        >
+          <Download size={15} />
+          {t("Open Downloads")}
+        </button>
       )}
+      {state.linux &&
+        state.installer !== "signed" &&
+        state.status === "available" && (
+          <small>
+            {t(
+              state.installer === "deb"
+                ? "Install the downloaded DEB using your system installer, then reopen the app. Your ledger stays synced."
+                : "Download the AppImage, make it executable, and open it to use the new version. Your ledger stays synced.",
+            )}
+          </small>
+        )}
       {state.mobile && state.status === "available" && (
         <small>
-          {t("Android will ask you to confirm installation after downloading.")}
+          {t(
+            "Download the APK, open it, and confirm installation in Android. Then reopen the app.",
+          )}
         </small>
       )}
     </section>
@@ -385,9 +458,9 @@ function UpdateBanner() {
       >
         {state.status === "restart"
           ? t("Restart")
-          : state.mobile
-            ? t("Download")
-            : t("Update")}
+          : state.installer === "signed"
+            ? t("Update")
+            : t("Download")}
         <Download size={15} />
       </button>
       {state.status === "available" && (

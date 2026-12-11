@@ -28,6 +28,7 @@ jobs:
   linux:
     needs: prepare
     uses: ./.github/workflows/linux.yml
+    secrets: inherit
   publish:
     needs: [android, linux]
     runs-on: ubuntu-24.04

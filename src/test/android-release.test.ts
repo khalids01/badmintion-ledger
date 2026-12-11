@@ -20,6 +20,7 @@ function publish({
   empty = false,
   mode = "success",
   missingLinux = false,
+  signed = false,
 } = {}) {
   const root = mkdtempSync(join(tmpdir(), "android-release-"));
   temporary.push(root);
@@ -43,6 +44,11 @@ function publish({
       "appimage-fixture",
     );
   }
+  if (signed)
+    writeFileSync(
+      join(root, "release-assets/badminton-ledger-linux-x86_64.AppImage.sig"),
+      "signature-fixture",
+    );
   const calls = join(root, "calls.jsonl"),
     mock = join(root, "mock-github.mjs");
   writeFileSync(
@@ -94,6 +100,7 @@ it("publishes Android and both Linux installers without Mac artifacts or an upda
     "badminton-ledger-android-arm64.apk",
     "badminton-ledger-linux-amd64.deb",
     "badminton-ledger-linux-x86_64.AppImage",
+    "update.json",
     "SHA256SUMS.txt",
   ]);
   expect(
@@ -103,6 +110,10 @@ it("publishes Android and both Linux installers without Mac artifacts or an upda
       ["badminton-ledger-android-arm64.apk", "signed-apk-fixture"],
       ["badminton-ledger-linux-amd64.deb", "deb-fixture"],
       ["badminton-ledger-linux-x86_64.AppImage", "appimage-fixture"],
+      [
+        "update.json",
+        readFileSync(join(root, "release-assets/update.json"), "utf8"),
+      ],
     ]
       .map(
         ([name, contents]) =>
@@ -142,4 +153,20 @@ it("does not publish a partial release when Linux installers are missing", () =>
   const { result, requests } = publish({ missingLinux: true });
   expect(result.status).not.toBe(0);
   expect(requests).toHaveLength(0);
+});
+
+it("publishes static update metadata and a signed Linux updater manifest when a signature is available", () => {
+  const { root, result } = publish({ signed: true });
+  expect(result.status, result.stderr).toBe(0);
+  const manifest = JSON.parse(
+    readFileSync(join(root, "release-assets/update.json"), "utf8"),
+  );
+  expect(manifest.appimage_signed).toBe(true);
+  const updater = JSON.parse(
+    readFileSync(join(root, "release-assets/latest.json"), "utf8"),
+  );
+  expect(updater.platforms["linux-x86_64"].signature).toBe("signature-fixture");
+  expect(updater.platforms["linux-x86_64"].url).toContain(
+    "/v1.9.1/badminton-ledger-linux-x86_64.AppImage",
+  );
 });
