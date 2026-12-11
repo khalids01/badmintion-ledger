@@ -1,7 +1,5 @@
-import {
-  MemberPaymentTable,
-  type SaveMemberPayment,
-} from "./member-payment-table";
+import { MemberPaymentTable } from "./member-payment-table";
+import type { SavePaymentBatch } from "../lib/payment-batch";
 import { calculate, money, minor } from "../lib/accounting";
 import { memberCashPaid, memberPosition } from "../lib/presentation";
 import { t } from "../features/language";
@@ -16,7 +14,7 @@ export function MemberStatement({
   data: Ledger;
   member: Member;
   onTransaction?: (transaction: Transaction) => void;
-  onSavePayment?: SaveMemberPayment;
+  onSavePayment?: SavePaymentBatch;
   busy?: boolean;
 }) {
   const balance = calculate(data).members[member.id];
@@ -135,6 +133,7 @@ export function MemberStatement({
         </div>
       </details>
       <MemberPaymentTable
+        key={member.id}
         data={data}
         member={member}
         onTransaction={onTransaction}

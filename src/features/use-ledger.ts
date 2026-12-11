@@ -14,9 +14,15 @@ import { cashMovement, memberCashPaid } from "../lib/presentation";
 import { getLanguage } from "../lib/i18n";
 import { empty } from "../lib/ledger-defaults";
 import type { Ledger, Member, Kind, Transaction, Category } from "../lib/types";
+import {
+  paymentBatchPayload,
+  validatePaymentBatch,
+  type PaymentChange,
+} from "../lib/payment-batch";
 import type { TablesInsert } from "../lib/database.types";
 
-export type Page = "Home" | "Members" | "Transactions" | "Reports" | "Settings" | "Tables";
+export type Page =
+  "Home" | "Members" | "Transactions" | "Reports" | "Settings" | "Tables";
 export type MemberTab = "members" | "dues";
 
 export type Edit =
@@ -103,17 +109,32 @@ export function useLedger(
   const data = query.data || empty;
   const totals = useMemo(() => calculate(data), [data]);
   const cash = useMemo(() => cashMovement(data.transactions), [data]);
-  const [personalProfile, setPersonalProfile] = useState<{ account: string; member: string } | null>(null);
+  const [personalProfile, setPersonalProfile] = useState<{
+    account: string;
+    member: string;
+  } | null>(null);
   const profileKey = `ledger-personal-member:${session?.user.id || ""}`;
   let savedMember = "";
-  try { savedMember = localStorage.getItem(profileKey) || ""; } catch { /* Optional storage. */ }
-  const personalId = personalProfile && personalProfile.account === session?.user.id ? personalProfile.member : savedMember;
-  const my = data.members.find(m => m.id === personalId) ||
-    (isAdmin ? data.members.find(m => m.is_me) : undefined);
+  try {
+    savedMember = localStorage.getItem(profileKey) || "";
+  } catch {
+    /* Optional storage. */
+  }
+  const personalId =
+    personalProfile && personalProfile.account === session?.user.id
+      ? personalProfile.member
+      : savedMember;
+  const my =
+    data.members.find((m) => m.id === personalId) ||
+    (isAdmin ? data.members.find((m) => m.is_me) : undefined);
   function setPersonalMember(member: string) {
     if (!session) return;
     setPersonalProfile({ account: session.user.id, member });
-    try { localStorage.setItem(profileKey, member); } catch { /* Optional storage. */ }
+    try {
+      localStorage.setItem(profileKey, member);
+    } catch {
+      /* Optional storage. */
+    }
   }
   const activeMembers = data.members.filter((m) => m.is_active);
   const pending = useMemo(
@@ -229,30 +250,52 @@ export function useLedger(
               .update({ ...values, owner_id: session!.user.id })
               .eq("id", id)
           : table === "members"
-            ? await supabase!
-                .from("members")
-                .insert({
+            ? await supabase!.from("members").insert({
+                ...values,
+                owner_id: session!.user.id,
+              } as TablesInsert<"members">)
+            : table === "transactions"
+              ? await supabase!.from("transactions").insert({
                   ...values,
                   owner_id: session!.user.id,
-                } as TablesInsert<"members">)
-            : table === "transactions"
-              ? await supabase!
-                  .from("transactions")
-                  .insert({
+                } as TablesInsert<"transactions">)
+              : table === "dues"
+                ? await supabase!.from("dues").insert({
                     ...values,
                     owner_id: session!.user.id,
-                  } as TablesInsert<"transactions">)
-              : table === "dues"
-                ? await supabase!
-                    .from("dues")
-                    .insert({
-                      ...values,
-                      owner_id: session!.user.id,
-                    } as TablesInsert<"dues">)
+                  } as TablesInsert<"dues">)
                 : await supabase!.from("expense_categories").insert({
                     ...values,
                     owner_id: session!.user.id,
                   } as TablesInsert<"expense_categories">);
+      if (result.error) throw result.error;
+      await client.invalidateQueries({ queryKey: ["ledger"] });
+      setToast("Saved successfully");
+      return true;
+    } catch (e) {
+      notify(e);
+      return false;
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function savePaymentBatch(
+    memberId: string,
+    changes: PaymentChange[],
+  ): Promise<boolean> {
+    if (busy || !isAdmin) return false;
+    setBusy(true);
+    try {
+      if (!online)
+        throw new Error(
+          "You are offline. Reconnect and try again. Your form is preserved.",
+        );
+      validatePaymentBatch(data, memberId, changes);
+      const result = await supabase!.rpc("save_member_payments", {
+        target_member: memberId,
+        changes: paymentBatchPayload(changes),
+      });
       if (result.error) throw result.error;
       await client.invalidateQueries({ queryKey: ["ledger"] });
       setToast("Saved successfully");
@@ -406,6 +449,7 @@ export function useLedger(
     chartWeeks,
     setChartWeeks,
     save,
+    savePaymentBatch,
     assign,
     selectMyMember,
     go,

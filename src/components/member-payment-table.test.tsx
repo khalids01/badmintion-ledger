@@ -12,47 +12,58 @@ import { isOriginalDateUnknown } from "../lib/presentation";
 import { calculate } from "../lib/accounting";
 import { demo } from "../test/ledger-fixture";
 import type { Transaction } from "../lib/types";
-afterEach(cleanup);
-it("saves amount-only payments with an unknown date and stays open for another", async () => {
+afterEach(() => {
+  cleanup();
+  localStorage.clear();
+});
+it("queues several changes and saves only after review", async () => {
   const save = vi.fn(async () => true),
     u = userEvent.setup();
   render(
-    <MemberPaymentTable data={demo} member={demo.members[0]} onSave={save} />,
+    <MemberPaymentTable data={demo} member={demo.members[1]} onSave={save} />,
   );
   await u.click(screen.getByRole("button", { name: "Add payment" }));
   await u.type(screen.getByRole("textbox", { name: "Amount" }), "200");
-  await u.click(screen.getByRole("button", { name: "Save & add another" }));
-  expect(save).toHaveBeenCalledOnce();
-  const [patch] = save.mock.calls[0] as unknown as [Transaction];
-  expect(patch.amount).toBe("200");
-  expect(patch.type).toBe("contribution");
-  expect(isOriginalDateUnknown(patch)).toBe(true);
-  expect(
-    (screen.getByRole("textbox", { name: "Amount" }) as HTMLInputElement).value,
-  ).toBe("");
-});
-it("keeps a failed edit in place and allows retry", async () => {
-  const save = vi.fn(async () => false),
-    u = userEvent.setup();
-  render(
-    <MemberPaymentTable data={demo} member={demo.members[0]} onSave={save} />,
-  );
-  await u.click(
-    screen.getAllByRole("button", { name: "Edit payment ৳2,000" })[0],
-  );
+  await u.click(screen.getByRole("button", { name: "Queue change" }));
+  await u.click(screen.getByRole("button", { name: "Add payment" }));
+  await u.type(screen.getByRole("textbox", { name: "Amount" }), "150");
+  await u.click(screen.getByRole("button", { name: "Queue change" }));
+  await u.click(screen.getByRole("button", { name: "Edit payment ৳2,000" }));
   await u.clear(screen.getByRole("textbox", { name: "Amount" }));
   await u.type(screen.getByRole("textbox", { name: "Amount" }), "2500");
-  await u.click(screen.getByRole("button", { name: "Save changes" }));
-  expect(screen.getByRole("alert").textContent).toContain("preserved");
-  expect(
-    (screen.getByRole("textbox", { name: "Amount" }) as HTMLInputElement).value,
-  ).toBe("2500");
-  expect(save).toHaveBeenCalledWith(
-    expect.objectContaining({ amount: "2500" }),
-    "t0",
-  );
+  await u.click(screen.getByRole("button", { name: "Queue change" }));
+  expect(save).not.toHaveBeenCalled();
+  expect(screen.queryByRole("button", { name: "Save all changes" })).toBeNull();
+  await u.click(screen.getByRole("button", { name: "Review changes" }));
+  expect(screen.getAllByText("৳2,850")).toHaveLength(2);
+  await u.click(screen.getByRole("button", { name: "Save all changes" }));
+  expect(save).toHaveBeenCalledOnce();
+  const [memberId, changes] = save.mock.calls[0] as unknown as [
+    string,
+    import("../lib/payment-batch").PaymentChange[],
+  ];
+  expect(memberId).toBe("m1");
+  expect(changes.map((c) => c.action)).toEqual(["create", "create", "update"]);
+  expect(isOriginalDateUnknown(changes[0].after)).toBe(true);
+  expect(localStorage.getItem("ledger-payment-drafts:demo:m1")).toBeNull();
 });
-it("confirms deletion and voids the record instead of hard deletion", async () => {
+it("keeps failed batches for retry without duplicating drafts", async () => {
+  const save = vi.fn().mockResolvedValueOnce(false).mockResolvedValueOnce(true),
+    u = userEvent.setup();
+  render(
+    <MemberPaymentTable data={demo} member={demo.members[1]} onSave={save} />,
+  );
+  await u.click(screen.getByRole("button", { name: "Add payment" }));
+  await u.type(screen.getByRole("textbox", { name: "Amount" }), "100");
+  await u.click(screen.getByRole("button", { name: "Queue change" }));
+  await u.click(screen.getByRole("button", { name: "Review changes" }));
+  await u.click(screen.getByRole("button", { name: "Save all changes" }));
+  expect(screen.getByRole("alert").textContent).toContain("drafts are kept");
+  await u.click(screen.getByRole("button", { name: "Save all changes" }));
+  expect(save).toHaveBeenCalledTimes(2);
+  expect(save.mock.calls[0]).toEqual(save.mock.calls[1]);
+});
+it("queues deletions with undo and keeps saved history until final save", async () => {
   const save = vi.fn(async () => true),
     u = userEvent.setup();
   render(
@@ -60,13 +71,63 @@ it("confirms deletion and voids the record instead of hard deletion", async () =
   );
   await u.click(screen.getByRole("button", { name: "Delete payment ৳2,000" }));
   expect(save).not.toHaveBeenCalled();
-  await u.click(screen.getByRole("button", { name: "Cancel" }));
-  expect(save).not.toHaveBeenCalled();
+  expect(screen.getByText(/Queued deletion/)).toBeTruthy();
+  await u.click(screen.getByRole("button", { name: "Undo change" }));
+  expect(
+    screen.getByRole("button", { name: "Delete payment ৳2,000" }),
+  ).toBeTruthy();
   await u.click(screen.getByRole("button", { name: "Delete payment ৳2,000" }));
-  await u.click(screen.getByRole("button", { name: "Delete" }));
-  expect(save).toHaveBeenCalledWith(
-    expect.objectContaining({ voided_at: expect.any(String) }),
-    "t1",
+  await u.click(screen.getByRole("button", { name: "Review changes" }));
+  await u.click(screen.getByRole("button", { name: "Save all changes" }));
+  expect(save).toHaveBeenCalledWith("m1", [
+    expect.objectContaining({
+      action: "delete",
+      before: expect.objectContaining({ id: "t1" }),
+      after: expect.objectContaining({ voided_at: expect.any(String) }),
+    }),
+  ]);
+});
+it("recovers queued drafts after closing the member view and can discard them", async () => {
+  const save = vi.fn(async () => true),
+    u = userEvent.setup();
+  const view = render(
+    <MemberPaymentTable data={demo} member={demo.members[1]} onSave={save} />,
+  );
+  await u.click(screen.getByRole("button", { name: "Add payment" }));
+  await u.type(screen.getByRole("textbox", { name: "Amount" }), "120");
+  await u.click(screen.getByRole("button", { name: "Queue change" }));
+  view.unmount();
+  render(
+    <MemberPaymentTable data={demo} member={demo.members[1]} onSave={save} />,
+  );
+  expect(screen.getByText("1 unsaved changes")).toBeTruthy();
+  await u.click(screen.getByRole("button", { name: "Discard drafts" }));
+  await u.click(
+    screen.getAllByRole("button", { name: "Discard drafts" }).at(-1)!,
+  );
+  expect(screen.queryByText("1 unsaved changes")).toBeNull();
+  expect(save).not.toHaveBeenCalled();
+});
+it("shows imported long notes as a short expandable summary without button styling", async () => {
+  const tx = {
+    ...demo.transactions[1],
+    description: "Opening cash contribution",
+    notes:
+      "Opening ledger import 2026-11-15. Original payment date unknown; " +
+      "long note ".repeat(50),
+  };
+  const data = { ...demo, transactions: [tx] };
+  const u = userEvent.setup();
+  const { container } = render(
+    <MemberPaymentTable data={data} member={demo.members[1]} />,
+  );
+  const details = container.querySelector(".payment-note-details")!;
+  expect(details.hasAttribute("open")).toBe(false);
+  expect(details.querySelector("button")).toBeNull();
+  await u.click(screen.getByText("Show full note"));
+  expect(details.hasAttribute("open")).toBe(true);
+  expect(details.querySelector(".payment-note-text")?.textContent).toContain(
+    "Original payment date unknown",
   );
 });
 it("has no edit or delete controls for read-only members", () => {

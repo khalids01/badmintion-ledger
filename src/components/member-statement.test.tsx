@@ -96,7 +96,7 @@ it("shows all five payments plus personal spending, excluding cancelled entries 
   ).toContain("৳150");
   expect(screen.queryByText("Cancelled payment")).toBeNull();
   expect(screen.queryByText("Another member")).toBeNull();
-  await u.click(screen.getByRole("button", { name: /Payment 1/ }));
+  await u.click(screen.getByRole("button", { name: "Payment details ৳500" }));
   expect(open).toHaveBeenCalledWith(data.transactions[0]);
 });
 it("renders Bangla labels while preserving member names and payment descriptions", () => {

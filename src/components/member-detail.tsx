@@ -1,4 +1,4 @@
-import type { SaveMemberPayment } from "./member-payment-table";
+import type { SavePaymentBatch } from "../lib/payment-batch";
 import { ScreenshotButton } from "./screenshot-button";
 import { t } from "../lib/i18n";
 import { calculate, money } from "../lib/accounting";
@@ -24,7 +24,7 @@ export function MemberDetail({
   onTransaction?: (tx: Transaction) => void;
   onRecordPayment?: (member: Member) => void;
   onEditMember?: (member: Member) => void;
-  onSavePayment?: SaveMemberPayment;
+  onSavePayment?: SavePaymentBatch;
   busy?: boolean;
 }) {
   const totals = calculate(data);

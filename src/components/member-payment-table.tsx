@@ -1,16 +1,23 @@
-import { useRef, useState } from "react";
-import { Plus, Pencil, Trash2 } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { Plus, Pencil, Trash2, Undo2 } from "lucide-react";
 import { day, minor, money } from "../lib/accounting";
 import { isOriginalDateUnknown, transactionLabel } from "../lib/presentation";
 import {
-  paymentDeleteError,
   paymentNote,
-  paymentPatch,
   paymentType,
   paymentTypeLabels,
   paymentTypes,
   type PaymentDraft,
 } from "../lib/payment-records";
+import {
+  previewPayments,
+  queuePayment,
+  queuePaymentDelete,
+  readPaymentDrafts,
+  validatePaymentBatch,
+  type PaymentChange,
+  type SavePaymentBatch,
+} from "../lib/payment-batch";
 import { t } from "../lib/i18n";
 import type { Ledger, Member, Transaction } from "../lib/types";
 import { Input } from "./ui/input";
@@ -18,10 +25,34 @@ import { DatePicker, validDate } from "./ui/date-picker";
 import { SelectField } from "./ui/select";
 import { ConfirmDialog } from "./ui/alert-dialog";
 
-export type SaveMemberPayment = (
-  values: Record<string, unknown>,
-  id?: string,
-) => Promise<boolean>;
+function PaymentNote({ tx }: { tx: Transaction }) {
+  const note = paymentNote(tx);
+  const [open,setOpen]=useState(false);
+  if (!note) return <span className="payment-note-empty">—</span>;
+  if (note.length <= 100 && note.split("\n").length <= 2)
+    return <p className="payment-note-text">{note}</p>;
+  return (
+    <details className="payment-note-details" onToggle={e=>setOpen(e.currentTarget.open)}>
+      <summary>
+        <span className="payment-note-preview">
+          {note.split("\n")[0].slice(0, 100)}
+          {note.split("\n")[0].length > 100 ? "…" : ""}
+        </span>
+        <span className="payment-note-toggle">{t(open ? "Hide full note" : "Show full note")}</span>
+      </summary>
+      <p className="payment-note-text">{note}</p>
+    </details>
+  );
+}
+const blank: PaymentDraft = { amount: "", date: "", purpose: "", note: "" };
+const actionLabels = {
+  create: "New payment",
+  update: "Edited payment",
+  delete: "Deleted payment",
+};
+function dateLabel(tx: Transaction) {
+  return isOriginalDateUnknown(tx) ? "—" : day(tx.transaction_date);
+}
 export function MemberPaymentTable({
   data,
   member,
@@ -31,22 +62,38 @@ export function MemberPaymentTable({
 }: {
   data: Ledger;
   member: Member;
-  onSave?: SaveMemberPayment;
+  onSave?: SavePaymentBatch;
   busy?: boolean;
   onTransaction?: (tx: Transaction) => void;
 }) {
-  const [editing, setEditing] = useState<Transaction | "new" | null>(null);
-  const [draft, setDraft] = useState<PaymentDraft>({
-    amount: "",
-    date: "",
-    purpose: "",
-    note: "",
-  });
-  const [error, setError] = useState("");
-  const [deleting, setDeleting] = useState<Transaction | null>(null);
-  const saving = useRef(false),
-    newId = useRef("");
-  const rows = data.transactions.filter(
+  const storageKey = `ledger-payment-drafts:${member.owner_id}:${member.id}`;
+  const [changes, setChanges] = useState<PaymentChange[]>(() =>
+    onSave
+      ? readPaymentDrafts(storageKey).filter(
+          (c) =>
+            c.after.member_id === member.id &&
+            c.after.owner_id === member.owner_id,
+        )
+      : [],
+  );
+  const [editing, setEditing] = useState<string | null>(null),
+    [draft, setDraft] = useState<PaymentDraft>(blank);
+  const [error, setError] = useState(""),
+    [storageError, setStorageError] = useState(false),
+    [review, setReview] = useState(false),
+    [discard, setDiscard] = useState(false),
+    [saving, setSaving] = useState(false);
+  const saveLock = useRef(false),
+    amountInput = useRef<HTMLInputElement>(null);
+  const disabled = busy || saving;
+  const preview = previewPayments(data, changes);
+  const rows = preview.transactions.filter(
+    (tx) =>
+      !tx.voided_at &&
+      tx.member_id === member.id &&
+      (tx.type === "contribution" || tx.type === "loan_received"),
+  );
+  const originalRows = data.transactions.filter(
     (tx) =>
       !tx.voided_at &&
       tx.member_id === member.id &&
@@ -56,12 +103,33 @@ export function MemberPaymentTable({
     (tx) =>
       !tx.voided_at &&
       (tx.member_id === member.id || tx.paid_by_member_id === member.id) &&
-      !rows.some((row) => row.id === tx.id),
+      !originalRows.some((row) => row.id === tx.id),
   );
+  useEffect(() => {
+    if (!onSave) return;
+    try {
+      if (changes.length)
+        localStorage.setItem(storageKey, JSON.stringify(changes));
+      else localStorage.removeItem(storageKey);
+      setStorageError(false);
+    } catch {
+      setStorageError(true);
+    }
+  }, [changes, storageKey, onSave]);
+  useEffect(() => {
+    const warn = (event: BeforeUnloadEvent) => {
+      if (editing || (storageError && changes.length)) {
+        event.preventDefault();
+        event.returnValue = "";
+      }
+    };
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [editing, storageError, changes.length]);
   function edit(tx?: Transaction) {
-    newId.current = crypto.randomUUID();
-    setEditing(tx || "new");
+    setEditing(tx?.id || crypto.randomUUID());
     setError("");
+    setReview(false);
     setDraft(
       tx
         ? {
@@ -77,67 +145,61 @@ export function MemberPaymentTable({
             purpose: paymentType(tx),
             note: paymentNote(tx),
           }
-        : { amount: "", date: "", purpose: "", note: "" },
+        : blank,
     );
+    requestAnimationFrame(() => amountInput.current?.focus());
   }
-  async function submit() {
-    if (!onSave || !editing || busy || saving.current) return;
-    saving.current = true;
+  function queue() {
+    if (!editing || disabled) return;
     setError("");
     try {
       if (draft.date && !validDate(draft.date))
         throw new Error("Select a valid date");
-      const record =
-        editing === "new"
-          ? undefined
-          : data.transactions.find((tx) => tx.id === editing.id);
-      if (editing !== "new" && !record)
-        throw new Error("This payment cannot be edited here");
-      const patch = paymentPatch(data, member.id, draft, record);
-      if (
-        await onSave(
-          record ? patch : { ...patch, id: newId.current },
-          record?.id,
-        )
-      ) {
-        if (record) setEditing(null);
-        else edit();
-      } else
-        setError(t("Could not save. Your changes are preserved. Try again."));
+      const next = queuePayment(data, member, changes, draft, editing);
+      setChanges(next);
+      setEditing(null);
+      setDraft(blank);
     } catch (e) {
       setError(t(e instanceof Error ? e.message : String(e)));
-    } finally {
-      saving.current = false;
     }
   }
-  async function remove(tx: Transaction) {
-    if (!onSave || busy || saving.current) return;
+  function remove(tx: Transaction) {
     setError("");
-    const current = data.transactions.find((row) => row.id === tx.id);
-    if (!current || current.voided_at) return;
-    const problem = paymentDeleteError(data, current);
-    if (problem) {
-      setError(t(problem));
-      return;
-    }
-    saving.current = true;
     try {
-      if (
-        !(await onSave(
-          {
-            voided_at: new Date().toISOString(),
-            void_reason: "Deleted from member payment table",
-          },
-          tx.id,
-        ))
-      )
-        setError(t("Could not save. Your changes are preserved. Try again."));
+      setChanges(queuePaymentDelete(data, changes, tx));
+      if (editing === tx.id) setEditing(null);
+    } catch (e) {
+      setError(t(e instanceof Error ? e.message : String(e)));
+    }
+  }
+  async function saveAll() {
+    if (!onSave || disabled || saveLock.current || !review) return;
+    saveLock.current = true;
+    setSaving(true);
+    setError("");
+    try {
+      validatePaymentBatch(data, member.id, changes);
+      if (await onSave(member.id, changes)) {
+        setChanges([]);
+        setReview(false);
+      } else
+        setError(
+          t(
+            "Nothing was partially saved. Your drafts are kept; review and try again.",
+          ),
+        );
     } catch (e) {
       setError(t(e instanceof Error ? e.message : String(e)));
     } finally {
-      saving.current = false;
+      saveLock.current = false;
+      setSaving(false);
     }
   }
+  const currentTotal = originalRows.reduce(
+      (sum, tx) => sum + minor(tx.amount),
+      0,
+    ),
+    draftTotal = rows.reduce((sum, tx) => sum + minor(tx.amount), 0);
   return (
     <section className="member-payments">
       <div className="member-payments-heading">
@@ -145,7 +207,7 @@ export function MemberPaymentTable({
         {onSave && (
           <button
             className="button primary"
-            disabled={busy}
+            disabled={disabled || !!editing}
             onClick={() => edit()}
           >
             <Plus size={17} />
@@ -153,30 +215,75 @@ export function MemberPaymentTable({
           </button>
         )}
       </div>
+      {storageError && changes.length > 0 && (
+        <p role="status" className="info-box">
+          {t(
+            "Draft recovery is unavailable. Keep this window open until you save.",
+          )}
+        </p>
+      )}
       {error && (
         <p role="alert" className="error-banner">
           {error}
         </p>
+      )}
+      {changes.length > 0 && onSave && (
+        <div className="payment-draft-bar" role="status">
+          <div>
+            <strong>
+              {t("{count} unsaved changes", { count: changes.length })}
+            </strong>
+            <small>
+              {t("Only drafts. The shared ledger has not changed.")}
+            </small>
+          </div>
+          <div className="payment-draft-actions">
+            <button
+              className="button secondary"
+              disabled={disabled}
+              onClick={() => setDiscard(true)}
+            >
+              {t("Discard drafts")}
+            </button>
+            <button
+              className="button primary"
+              disabled={disabled || !!editing}
+              onClick={() => {
+                setReview(true);
+                setError("");
+              }}
+            >
+              {t("Review changes")}
+            </button>
+          </div>
+        </div>
       )}
       {editing && onSave && (
         <form
           className="form member-payment-editor"
           onSubmit={(e) => {
             e.preventDefault();
-            void submit();
+            queue();
           }}
         >
-          <h4>{t(editing === "new" ? "Add payment" : "Edit payment")}</h4>
+          <h4>
+            {t(
+              preview.transactions.some((tx) => tx.id === editing)
+                ? "Edit payment"
+                : "Add payment",
+            )}
+          </h4>
           <label>
             {t("Amount")}
             <Input
+              ref={amountInput}
               autoFocus
               aria-label={t("Amount")}
               inputMode="decimal"
               value={draft.amount}
               onChange={(e) => setDraft({ ...draft, amount: e.target.value })}
               required
-              disabled={busy}
+              disabled={disabled}
             />
           </label>
           <label>
@@ -185,7 +292,7 @@ export function MemberPaymentTable({
               label={t("Date (optional)")}
               value={draft.date}
               onValueChange={(date) => setDraft({ ...draft, date })}
-              disabled={busy}
+              disabled={disabled}
             />
           </label>
           <label>
@@ -203,17 +310,18 @@ export function MemberPaymentTable({
                 value,
                 label: t(paymentTypeLabels[value]),
               }))}
-              disabled={busy}
+              disabled={disabled}
             />
           </label>
           <label>
             {t("Note (optional)")}
-            <Input
+            <textarea
               aria-label={t("Note (optional)")}
+              rows={3}
               value={draft.note}
               maxLength={1500}
               onChange={(e) => setDraft({ ...draft, note: e.target.value })}
-              disabled={busy}
+              disabled={disabled}
             />
           </label>
           {draft.purpose === "general" && (
@@ -224,23 +332,114 @@ export function MemberPaymentTable({
             </small>
           )}
           {draft.purpose === "loan" && <small>{t("Club will repay")}</small>}
+          <small>
+            {t("Queue this change, then review all changes before saving.")}
+          </small>
           <div className="form-actions">
             <button
               className="button secondary"
               type="button"
-              disabled={busy}
+              disabled={disabled}
               onClick={() => setEditing(null)}
             >
               {t("Cancel")}
             </button>
-            <button className="button primary" type="submit" disabled={busy}>
-              {t(editing === "new" ? "Save & add another" : "Save changes")}
+            <button
+              className="button primary"
+              type="submit"
+              disabled={disabled}
+            >
+              {t("Queue change")}
             </button>
           </div>
         </form>
       )}
+      {review && changes.length > 0 && onSave && (
+        <section className="payment-review" aria-label={t("Review changes")}>
+          <h4>{t("Review changes")}</h4>
+          <p>
+            {t(
+              "Check each change below. Save applies the whole batch together.",
+            )}
+          </p>
+          <dl className="payment-review-totals">
+            <div>
+              <dt>{t("Current cash given")}</dt>
+              <dd>{money(currentTotal)}</dd>
+            </div>
+            <div>
+              <dt>{t("After saving")}</dt>
+              <dd>{money(draftTotal)}</dd>
+            </div>
+          </dl>
+          <ul className="payment-review-list">
+            {changes.map((change) => (
+              <li key={change.id}>
+                <div className="payment-review-heading">
+                  <strong>{t(actionLabels[change.action])}</strong>
+                  <button
+                    className="text-button"
+                    disabled={disabled}
+                    onClick={() => {
+                      setChanges(changes.filter((c) => c.id !== change.id));
+                      setReview(false);
+                    }}
+                  >
+                    <Undo2 size={15} />
+                    {t("Undo change")}
+                  </button>
+                </div>
+                <div className="payment-review-comparison">
+                  {change.before && (
+                    <div>
+                      <h5>{t("Before")}</h5>
+                      <strong>{money(minor(change.before.amount))}</strong>
+                      <p>
+                        {dateLabel(change.before)} ·{" "}
+                        {t(paymentTypeLabels[paymentType(change.before)])}
+                      </p>
+                      <PaymentNote tx={change.before} />
+                    </div>
+                  )}
+                  <div>
+                    <h5>{t("After")}</h5>
+                    {change.action === "delete" ? (
+                      <p>{t("Removed from totals; history kept.")}</p>
+                    ) : (
+                      <>
+                        <strong>{money(minor(change.after.amount))}</strong>
+                        <p>
+                          {dateLabel(change.after)} ·{" "}
+                          {t(paymentTypeLabels[paymentType(change.after)])}
+                        </p>
+                        <PaymentNote tx={change.after} />
+                      </>
+                    )}
+                  </div>
+                </div>
+              </li>
+            ))}
+          </ul>
+          <div className="form-actions">
+            <button
+              className="button secondary"
+              disabled={disabled}
+              onClick={() => setReview(false)}
+            >
+              {t("Keep editing")}
+            </button>
+            <button
+              className="button primary"
+              disabled={disabled}
+              onClick={() => void saveAll()}
+            >
+              {t(saving ? "Saving…" : "Save all changes")}
+            </button>
+          </div>
+        </section>
+      )}
       <div className="member-payments-scroll">
-        <table className="member-payments-table">
+        <table className="member-payments-table" role="table">
           <caption className="sr-only">
             {t("Payments by {name}", { name: member.name })}
           </caption>
@@ -253,98 +452,133 @@ export function MemberPaymentTable({
                 "Note",
                 ...(onSave ? ["Actions"] : []),
               ].map((label) => (
-                <th key={label}>{t(label)}</th>
+                <th scope="col" key={label}>
+                  {t(label)}
+                </th>
               ))}
             </tr>
           </thead>
           <tbody>
-            {rows.map((tx) => (
-              <tr key={tx.id}>
-                <td className="payment-amount">
-                  {onTransaction ? (
-                    <button
-                      className="text-button"
-                      aria-label={
-                        t("Payment details") + " " + money(minor(tx.amount))
-                      }
-                      onClick={() => onTransaction(tx)}
-                    >
-                      {money(minor(tx.amount))}
-                    </button>
-                  ) : (
-                    money(minor(tx.amount))
-                  )}
-                </td>
-                <td>
-                  {isOriginalDateUnknown(tx) ? "—" : day(tx.transaction_date)}
-                </td>
-                <td>
-                  {paymentType(tx)
-                    ? t(paymentTypeLabels[paymentType(tx)])
-                    : "—"}
-                </td>
-                <td>
-                  {onTransaction && paymentNote(tx) ? (
-                    <button
-                      className="text-button payment-note"
-                      onClick={() => onTransaction(tx)}
-                    >
-                      {paymentNote(tx)}
-                    </button>
-                  ) : (
-                    <span className="payment-note">
-                      {paymentNote(tx) || "—"}
-                    </span>
-                  )}
-                </td>
-                {onSave && (
-                  <td>
-                    <div className="payment-row-actions">
+            {rows.map((tx) => {
+              const pending = changes.find((c) => c.id === tx.id);
+              return (
+                <tr key={tx.id} className={pending ? "payment-pending" : ""}>
+                  <td className="payment-amount">
+                    {onTransaction && !pending && !editing ? (
                       <button
-                        className="icon-button"
-                        disabled={busy}
+                        className="text-button"
                         aria-label={
-                          t("Edit payment") + " " + money(minor(tx.amount))
+                          t("Payment details") + " " + money(minor(tx.amount))
                         }
-                        onClick={() => edit(tx)}
+                        onClick={() => onTransaction(tx)}
                       >
-                        <Pencil size={16} />
+                        {money(minor(tx.amount))}
                       </button>
-                      <button
-                        className="icon-button"
-                        disabled={busy}
-                        aria-label={
-                          t("Delete payment") + " " + money(minor(tx.amount))
-                        }
-                        onClick={() => {
-                          const problem = paymentDeleteError(data, tx);
-                          if (problem) setError(t(problem));
-                          else setDeleting(tx);
-                        }}
-                      >
-                        <Trash2 size={16} />
-                      </button>
-                    </div>
+                    ) : (
+                      money(minor(tx.amount))
+                    )}
+                    {pending && (
+                      <small className="payment-draft-tag">
+                        {t(
+                          pending.action === "create"
+                            ? "New draft"
+                            : "Edited draft",
+                        )}
+                      </small>
+                    )}
                   </td>
-                )}
-              </tr>
-            ))}
+                  <td className="payment-date" data-label={t("Date")}>
+                    {dateLabel(tx)}
+                  </td>
+                  <td className="payment-type" data-label={t("Type")}>
+                    {paymentType(tx)
+                      ? t(paymentTypeLabels[paymentType(tx)])
+                      : "—"}
+                  </td>
+                  <td className="payment-note-cell" data-label={t("Note")}>
+                    <PaymentNote tx={tx} />
+                  </td>
+                  {onSave && (
+                    <td className="payment-actions">
+                      <div className="payment-row-actions">
+                        <button
+                          className="icon-button"
+                          disabled={disabled || !!editing}
+                          aria-label={
+                            t("Edit payment") + " " + money(minor(tx.amount))
+                          }
+                          onClick={() => edit(tx)}
+                        >
+                          <Pencil size={16} />
+                        </button>
+                        <button
+                          className="icon-button"
+                          disabled={disabled}
+                          aria-label={
+                            t("Delete payment") + " " + money(minor(tx.amount))
+                          }
+                          onClick={() => remove(tx)}
+                        >
+                          <Trash2 size={16} />
+                        </button>
+                        {pending && (
+                          <button
+                            className="icon-button"
+                            disabled={disabled}
+                            aria-label={
+                              t("Undo change") + " " + money(minor(tx.amount))
+                            }
+                            onClick={() =>
+                              setChanges(changes.filter((c) => c.id !== tx.id))
+                            }
+                          >
+                            <Undo2 size={16} />
+                          </button>
+                        )}
+                      </div>
+                    </td>
+                  )}
+                </tr>
+              );
+            })}
             {!rows.length && (
-              <tr>
+              <tr className="payment-empty">
                 <td colSpan={onSave ? 5 : 4}>{t("No payments yet")}</td>
               </tr>
             )}
           </tbody>
           <tfoot>
             <tr>
-              <th>
-                {money(rows.reduce((sum, tx) => sum + minor(tx.amount), 0))}
-              </th>
-              <td colSpan={onSave ? 4 : 3}>{t("Total")}</td>
+              <th>{money(draftTotal)}</th>
+              <td colSpan={onSave ? 4 : 3}>
+                {t(changes.length ? "Draft total" : "Total")}
+              </td>
             </tr>
           </tfoot>
         </table>
       </div>
+      {changes.some((c) => c.action === "delete") && (
+        <div className="payment-queued-deletions">
+          {changes
+            .filter((c) => c.action === "delete")
+            .map((change) => (
+              <div key={change.id}>
+                <span>
+                  {t("Queued deletion")}: {money(minor(change.before!.amount))}
+                </span>
+                <button
+                  className="text-button"
+                  disabled={disabled}
+                  onClick={() =>
+                    setChanges(changes.filter((c) => c.id !== change.id))
+                  }
+                >
+                  {t("Undo change")}
+                </button>
+              </div>
+            ))}
+        </div>
+      )}
       {!!other.length && (
         <details className="fee-details">
           <summary>{t("Personal purchases and repayments")}</summary>
@@ -352,14 +586,13 @@ export function MemberPaymentTable({
             <button
               className="payment-row"
               key={tx.id}
-              disabled={!onTransaction}
+              disabled={!onTransaction || disabled}
               onClick={() => onTransaction?.(tx)}
             >
               <span>
                 <strong>{tx.description || t(transactionLabel(tx))}</strong>
                 <small>
-                  {t(transactionLabel(tx))} ·{" "}
-                  {isOriginalDateUnknown(tx) ? "—" : day(tx.transaction_date)}
+                  {t(transactionLabel(tx))} · {dateLabel(tx)}
                 </small>
               </span>
               <strong>
@@ -371,16 +604,18 @@ export function MemberPaymentTable({
         </details>
       )}
       <ConfirmDialog
-        open={!!deleting}
-        onOpenChange={(open) => {
-          if (!open) setDeleting(null);
-        }}
-        title={t("Delete payment")}
+        open={discard}
+        onOpenChange={setDiscard}
+        title={t("Discard drafts")}
         description={t(
-          "Remove this payment from totals? Its history will be kept.",
+          "Discard all queued changes? Saved payments will stay unchanged.",
         )}
+        confirmLabel={t("Discard drafts")}
         onConfirm={() => {
-          if (deleting) void remove(deleting);
+          setChanges([]);
+          setReview(false);
+          setEditing(null);
+          setError("");
         }}
       />
     </section>
