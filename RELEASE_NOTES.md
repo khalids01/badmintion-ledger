@@ -1,3 +1,3 @@
-Member contributions now show manually recorded payments plus unresolved spending as one total. Administrators can choose the player who covers unresolved spending in Settings. Only active recorded expenses and funding are used, and personal purchases already recorded are counted once.
+Loan entry and debt tracking are disabled. Contributions show recorded payments and unresolved spending separately, and inferred opening adjustments no longer count as recorded payments. Actual cash returned to a player is preserved as a cash outflow and displayed separately from their gross and net contributions.
 
-Fees are assigned manually to explicitly selected players, with an option to select everyone. Administrators can correct assigned fees and record partial or full club repayments from member details. Corrections preserve previous records and reject stale edits.
+The unresolved spending table, member details, reports, exports and assistant use the same reconciliation. Directly funded purchases are counted once and new loan entries are rejected by the backend.
