@@ -61,11 +61,7 @@ export function TxRow({
   const detail = tx.voided_at
     ? t("Voided")
     : tx.funding_source === "member_personal"
-      ? t(
-          tx.personal_settlement === "contribution"
-            ? "Fees credited · no cash moved"
-            : "Loan added · no cash moved",
-        )
+      ? t("Fees credited · no cash moved")
       : paymentMethodLabel(tx.payment_method);
   const className = "tx-row" + (tx.voided_at ? " voided" : "");
   const body = (

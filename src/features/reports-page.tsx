@@ -23,7 +23,6 @@ export function ReportsPage({
 }) {
   const {
     data,
-    totals,
     monthly,
     chartWeeks,
     setChartWeeks,
@@ -31,7 +30,6 @@ export function ReportsPage({
     setFrom,
     to,
     setTo,
-    my,
     filtered,
   } = workspace;
 
@@ -164,11 +162,11 @@ export function ReportsPage({
           <div className="chart-legend">
             <span>
               <i className="green-bg" />
-              {t("Cash received (fees + loans)")}
+              {t("Recorded cash received")}
             </span>
             <span>
               <i className="orange-bg" />
-              {t("Cash spent / repaid")}
+              {t("Cash spent / returned")}
             </span>
           </div>
           <div className="chart-wrap">
@@ -214,7 +212,7 @@ export function ReportsPage({
         <section className="panel span-2">
           <PanelTitle
             title="Cash balance history"
-            subtitle="Cash received minus cash spent / repaid · member-funded purchases excluded"
+            subtitle="Cash received minus cash spent / returned · member-funded purchases excluded"
           />
           {cashHistory.length ? (
             cashHistory.map(({ t: tx, running, effect }) => (
@@ -237,27 +235,8 @@ export function ReportsPage({
         </section>
 
         <section className="panel span-2">
-          <PanelTitle
-            title="Money the club owes back"
-            subtitle="Balances include all prior activity; date filters limit displayed transactions."
-          />
-          <div className="report-summary">
-            <span>
-              {t("Cash in hand")}
-              <strong>{money(totals.funds)}</strong>
-            </span>
-            <span>
-              {t("Club must repay")}
-              <strong>{money(totals.loans)}</strong>
-            </span>
-            {my && (
-              <span>
-                {t("Club owes you")}
-                <strong>{money(totals.members[my.id].loans)}</strong>
-              </span>
-            )}
-          </div>
-          <TxList ledger={data} rows={filtered} onOpen={onOpenTx} />
+          <PanelTitle title="Money returned" subtitle="Actual cash returned to players in the selected period." />
+          <TxList ledger={data} rows={filtered.filter((tx) => tx.type === "loan_repayment")} onOpen={onOpenTx} />
         </section>
       </div>
     </>

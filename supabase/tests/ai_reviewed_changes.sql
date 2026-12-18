@@ -3,7 +3,7 @@ begin;
 do $$begin perform set_config('request.jwt.claim.sub',(select user_id::text from private.ledger_administrator limit 1),true);end$$;
 set local role authenticated;
 do $$
-declare m uuid:=gen_random_uuid(); p uuid:=gen_random_uuid(); e uuid:=gen_random_uuid(); l uuid:=gen_random_uuid(); r uuid:=gen_random_uuid(); category uuid; payload jsonb; tx_values jsonb; expense_values jsonb; stamp timestamptz; failed boolean; op jsonb;
+declare m uuid:=gen_random_uuid(); p uuid:=gen_random_uuid(); e uuid:=gen_random_uuid(); r uuid:=gen_random_uuid(); category uuid; payload jsonb; tx_values jsonb; expense_values jsonb; stamp timestamptz; failed boolean; op jsonb;
 begin
  select id into category from public.expense_categories where owner_id=auth.uid() and is_active limit 1;
  tx_values:=jsonb_build_object('type','contribution','amount','50','transaction_date','2026-12-11T12:00:00+06:00','member_id',m,'paid_by_member_id',null,'category_id',null,'funding_source',null,'personal_settlement',null,'payment_method','cash','description','AI rollback verification','notes',null);
@@ -24,7 +24,6 @@ begin
   ));
  exception when serialization_failure then failed:=true; end;
  if not failed or (select name from public.members where id=m)<>'Disposable AI draft test' then raise exception 'Conflict did not roll back the whole mixed batch'; end if;
- insert into public.transactions(id,owner_id,member_id,type,amount,payment_method) values(l,auth.uid(),m,'loan_received',100,'cash');
  insert into public.transactions(id,owner_id,member_id,type,amount,payment_method,notes) values(r,auth.uid(),m,'loan_repayment',10,'cash','[Linked transaction: '||p::text||']');
  failed:=false;
  begin
@@ -38,10 +37,10 @@ begin
  if not failed then raise exception 'Protected member field was allowed'; end if;
  failed:=false;
  begin
-  perform public.apply_ai_changes(jsonb_build_array(jsonb_build_object('table','transactions','action','create','id',gen_random_uuid(),'after',tx_values||jsonb_build_object('type','loan_repayment','amount','91'))));
+  perform public.apply_ai_changes(jsonb_build_array(jsonb_build_object('table','transactions','action','create','id',gen_random_uuid(),'after',tx_values||jsonb_build_object('type','loan_received','amount','91'))));
   set constraints all immediate;
  exception when raise_exception then failed:=true; end;
- if not failed then raise exception 'Negative loan balance was allowed'; end if;
+ if not failed then raise exception 'Disabled loan was accepted'; end if;
  perform public.apply_ai_changes(jsonb_build_array(jsonb_build_object('table','transactions','action','delete','id',e,'expectedUpdatedAt',stamp,'after',expense_values)));
  if not exists(select 1 from public.transactions where id=e and voided_at is not null) then raise exception 'Deleted expense lost its history'; end if;
  perform set_config('request.jwt.claim.sub',gen_random_uuid()::text,true);failed:=false;

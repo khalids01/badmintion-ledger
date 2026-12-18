@@ -28,8 +28,7 @@ export function calculate(data: Ledger) {
   );
   let collected = 0,
     expenses = 0,
-    funds = 0,
-    loans = 0;
+    funds = 0;
   for (const d of data.dues) {
     if (!d.voided_at && members[d.member_id])
       members[d.member_id].assigned += minor(d.amount);
@@ -56,13 +55,11 @@ export function calculate(data: Ledger) {
         else {
           payer.loans += a;
           payer.borrowed += a;
-          loans += a;
         }
       }
     }
     if (t.type === "loan_received") {
       funds += a;
-      loans += a;
       if (m) {
         m.loans += a;
         m.borrowed += a;
@@ -70,7 +67,6 @@ export function calculate(data: Ledger) {
     }
     if (t.type === "loan_repayment") {
       funds -= a;
-      loans -= a;
       if (m) {
         m.loans -= a;
         m.repaid += a;
@@ -78,6 +74,7 @@ export function calculate(data: Ledger) {
     }
   }
   for (const m of Object.values(members)) {
+    m.loans = Math.max(0, m.loans);
     m.outstanding = Math.max(0, m.assigned - m.credit);
     m.excess = Math.max(0, m.credit - m.assigned);
   }
@@ -86,7 +83,7 @@ export function calculate(data: Ledger) {
     collected,
     expenses,
     funds,
-    loans,
+    loans: Object.values(members).reduce((sum, m) => sum + m.loans, 0),
     outstanding: Object.values(members).reduce((n, m) => n + m.outstanding, 0),
   };
 }
@@ -139,13 +136,7 @@ export function fundingPosition(
     otherCash: cashIn - cashPaid,
     cashRemaining: Math.max(0, totals.funds),
     repaidOthers: repayments - b.repaid,
-    collectorMoneyUsed: isCollector
-      ? cashExpenses -
-        (cashIn - cashPaid) +
-        Math.max(0, totals.funds) +
-        (repayments - b.repaid) +
-        b.purchases
-      : recordedTotal - b.repaid,
+    collectorMoneyUsed: recordedTotal + unrecorded - b.repaid,
     unrecorded,
     isCollector,
   };

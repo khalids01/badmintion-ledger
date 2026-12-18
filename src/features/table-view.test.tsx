@@ -138,7 +138,7 @@ it("has a read-only table for approved viewers", async () => {
   expect(screen.queryByRole("button", { name: "Add expense" })).toBeNull();
   expect(save).not.toHaveBeenCalled();
 });
-it("moves unrecorded funding into a loan without increasing combined money twice", async () => {
+it("records an actual payment from unresolved funding without increasing combined money twice", async () => {
   const contribution = demo.transactions.find(
       (tx) => tx.type === "contribution",
     )!,
@@ -157,7 +157,7 @@ it("moves unrecorded funding into a loan without increasing combined money twice
     u = userEvent.setup();
   expect(memberPosition(data(), "m0").totalWithUnrecorded).toBe(200000);
   await u.click(screen.getByRole("tab", { name: "Unrecorded" }));
-  await u.click(screen.getByRole("button", { name: "Record as my loan" }));
+  await u.click(screen.getByRole("button", { name: "Record as my payment" }));
   await u.click(screen.getByRole("button", { name: "Save funding entry" }));
   await screen.findByText(
     "Your entry was created successfully. What would you like to do next?",
@@ -168,11 +168,11 @@ it("moves unrecorded funding into a loan without increasing combined money twice
   expect(after.totalWithUnrecorded).toBe(200000);
   expect(after.recordedTotal).toBe(200000);
   expect(after.unrecorded).toBe(0);
-  expect(after.loan).toBe(100000);
+  expect(after.loan).toBe(0);
   expect(save).toHaveBeenCalledWith(
     "transactions",
     expect.objectContaining({
-      type: "loan_received",
+      type: "contribution",
       amount: "1000",
       member_id: "m0",
       notes: expect.stringContaining("Original date unknown"),

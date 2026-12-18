@@ -46,7 +46,6 @@ export type Edit =
   | { kind: "category"; record?: Category }
   | { kind: "details"; member: Member }
   | { kind: "cash" }
-  | { kind: "loans" }
   | { kind: "void"; record: Transaction }
   | { kind: "view-tx"; record: Transaction }
   | null;

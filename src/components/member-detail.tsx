@@ -1,11 +1,11 @@
 import type { SavePaymentBatch } from "../lib/payment-batch";
 import { ScreenshotButton } from "./screenshot-button";
 import { t } from "../lib/i18n";
-import { calculate, money } from "../lib/accounting";
+import { calculate } from "../lib/accounting";
 import { isTemporaryMember } from "../lib/presentation";
 import { Avatar, MemberBadge } from "./ui-kit";
 import { MemberStatement } from "./member-statement";
-import { HandCoins, Pencil, CreditCard } from "lucide-react";
+import { Pencil, CreditCard } from "lucide-react";
 import type { Ledger, Member, Transaction } from "../lib/types";
 
 export function MemberDetail({
@@ -14,7 +14,6 @@ export function MemberDetail({
   index = 0,
   onTransaction,
   onRecordPayment,
-  onRecordRepayment,
   onEditMember,
   onSavePayment,
   onRestorePayment,
@@ -24,7 +23,6 @@ export function MemberDetail({
   member: Member;
   index?: number;
   onTransaction?: (tx: Transaction) => void;
-  onRecordRepayment?: (member: Member) => void;
   onRecordPayment?: (member: Member) => void;
   onEditMember?: (member: Member) => void;
   onSavePayment?: SavePaymentBatch;
@@ -89,25 +87,6 @@ export function MemberDetail({
         </button>
       )}
 
-      {balance.loans > 0 && (
-        <div
-          className="info-box"
-          style={{ display: "flex", gap: 10, alignItems: "center" }}
-        >
-          <HandCoins size={18} />
-          <span>
-            {t("Club owes {name} {amount}", {
-              name: member.name,
-              amount: money(balance.loans),
-            })}
-          </span>
-          {onRecordRepayment && (
-            <button className="button secondary" disabled={busy} onClick={() => onRecordRepayment(member)}>
-              {t("Record repayment")}
-            </button>
-          )}
-        </div>
-      )}
     </div>
   );
 }

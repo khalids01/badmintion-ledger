@@ -215,6 +215,7 @@ export function createHandler(env: Env, request: typeof fetch = fetch) {
         "feePaid",
         "due",
         "loan",
+        "returned",
         "cash",
         "collectorMoneyUsed",
       ])

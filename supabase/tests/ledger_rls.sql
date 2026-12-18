@@ -10,15 +10,15 @@ update private.club_accounts set approved_at=now() where user_id='10000000-0000-
 set local role authenticated;
 select set_config('request.jwt.claim.sub','10000000-0000-4000-8000-000000000001',true);
 insert into public.members(id,owner_id,name,is_me) values('20000000-0000-4000-8000-000000000001','10000000-0000-4000-8000-000000000001','Test A',true);
-insert into public.transactions(owner_id,member_id,type,amount,payment_method) values('10000000-0000-4000-8000-000000000001','20000000-0000-4000-8000-000000000001','loan_received',1000,'cash');
+insert into public.transactions(owner_id,member_id,type,amount,payment_method) values('10000000-0000-4000-8000-000000000001','20000000-0000-4000-8000-000000000001','contribution',1000,'cash');
 insert into public.transactions(owner_id,member_id,type,amount,payment_method) values('10000000-0000-4000-8000-000000000001','20000000-0000-4000-8000-000000000001','loan_repayment',400,'cash');
 set constraints all immediate;
 do $$begin
  if (select count(*) from public.expense_categories)<>8 then raise exception 'Default categories failed';end if;
  begin
- insert into public.transactions(owner_id,member_id,type,amount,payment_method) values('10000000-0000-4000-8000-000000000001','20000000-0000-4000-8000-000000000001','loan_repayment',601,'cash');
- raise exception 'Overpayment accepted';
- exception when raise_exception then if sqlerrm='Overpayment accepted' then raise;end if;end;
+ insert into public.transactions(owner_id,member_id,type,amount,payment_method) values('10000000-0000-4000-8000-000000000001','20000000-0000-4000-8000-000000000001','loan_received',601,'cash');
+ raise exception 'Disabled loan accepted';
+ exception when raise_exception then if sqlerrm='Disabled loan accepted' then raise;end if;end;
  begin
  insert into public.transactions(owner_id,type,amount,funding_source) values('10000000-0000-4000-8000-000000000001','expense',50,'group_funds');
  raise exception 'Invalid expense accepted';exception when check_violation then null;end;
@@ -37,5 +37,5 @@ do $$begin
  insert into public.dues(owner_id,member_id,title,amount) values('10000000-0000-4000-8000-000000000002','20000000-0000-4000-8000-000000000001','Cross owner',50);
  raise exception 'Cross owner FK accepted';exception when foreign_key_violation then null;end;
 end$$;
-select 'PASS: ownership RLS, foreign keys, default categories, transaction constraints and loan overpayment checks' as result;
+select 'PASS: ownership RLS, foreign keys, default categories, transaction constraints and disabled loan checks' as result;
 rollback;

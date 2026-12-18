@@ -10,7 +10,6 @@ export function HomePage({
   workspace,
   readOnly,
   onOpenCash,
-  onOpenLoans,
   onOpenMember,
   onRecordPayment,
   onOpenAddExpense,
@@ -18,7 +17,6 @@ export function HomePage({
   workspace: LedgerWorkspace;
   readOnly?: boolean;
   onOpenCash: () => void;
-  onOpenLoans: () => void;
   onOpenMember: (member: import("../lib/types").Member) => void;
   onRecordPayment: () => void;
   onOpenAddExpense: () => void;
@@ -59,29 +57,31 @@ export function HomePage({
               <span>{t("I still need to pay")}</span>
               <strong>{money(position.due)}</strong>
             </button>
-            <button className="notebook-line" onClick={onOpenLoans}>
-              <span>{t("Club owes me")}</span>
-              <strong>{money(position.loan)}</strong>
-            </button>
-            {position.isCollector && (
+            {(position.isCollector || position.unrecorded > 0) && (
               <div className="notebook-line">
-                <span>{t("Recorded + unrecorded")}</span>
+                <span>{t("Recorded + unresolved spending")}</span>
                 <strong>
-                  {money(position.recordedTotal)} + {money(position.unrecorded)}
+                  {money(position.recordedTotal)} + {money(position.unrecorded)} = {money(position.totalWithUnrecorded)}
                 </strong>
               </div>
             )}
             {position.unrecorded > 0 && (
               <p className="notebook-note">
                 {t(
-                  "Includes money you covered but have not recorded yet. Fee credit and confirmed loans stay separate.",
+                  "Includes the spending gap attributed to the selected player.",
                 )}
               </p>
             )}
-            {!readOnly && position.isCollector && (
+            {position.repaid > 0 && (
               <div className="notebook-line">
-                <span>{t("My money used")}</span>
-                <strong>{money(position.collectorMoneyUsed)}</strong>
+                <span>{t("Money returned by club")}</span>
+                <strong>{money(position.repaid)}</strong>
+              </div>
+            )}
+            {(position.isCollector || position.repaid > 0) && (
+              <div className="notebook-line">
+                <span>{t("Net contribution")}</span>
+                <strong>{money(position.netWithUnrecorded)}</strong>
               </div>
             )}
             <details className="notebook-details">
@@ -93,14 +93,6 @@ export function HomePage({
               <div className="notebook-line">
                 <span>{t("Spent personally")}</span>
                 <strong>{money(position.personalSpent)}</strong>
-              </div>
-              <div className="notebook-line">
-                <span>{t("Already repaid by club")}</span>
-                <strong>{money(position.repaid)}</strong>
-              </div>
-              <div className="notebook-line">
-                <span>{t("My money still in the club")}</span>
-                <strong>{money(position.netWithUnrecorded)}</strong>
               </div>
               {!readOnly && position.isCollector && (
                 <>
@@ -117,7 +109,7 @@ export function HomePage({
                     <strong>{money(position.cashRemaining)}</strong>
                   </div>
                   <div className="notebook-line">
-                    <span>{t("Repaid to other members")}</span>
+                    <span>{t("Returned to other members")}</span>
                     <strong>{money(position.repaidOthers)}</strong>
                   </div>
                   <p className="notebook-note">
@@ -132,7 +124,7 @@ export function HomePage({
         ) : (
           <p className="notebook-note">
             {t(
-              "Choose your name to see your payments, loans and dues. This choice is saved for your account on this device.",
+              "Choose your name to see your payments and dues. This choice is saved for your account on this device.",
             )}
           </p>
         )}
@@ -191,10 +183,6 @@ export function HomePage({
           <span>{t("Total spent")}</span>
           <strong>{money(totals.expenses)}</strong>
         </div>
-        <button className="notebook-line" onClick={onOpenLoans}>
-          <span>{t("Club debt")}</span>
-          <strong>{money(totals.loans)}</strong>
-        </button>
       </section>
     </div>
   );

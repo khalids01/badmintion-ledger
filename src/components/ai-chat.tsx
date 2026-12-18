@@ -266,7 +266,7 @@ function ChatSession({ open, onClose, workspace, accountId }: Props) {
                 totalPaid: p.totalWithUnrecorded / 100,
                 feePaid: p.feePaid / 100,
                 due: p.due / 100,
-                loan: p.loan / 100,
+                returned: p.repaid / 100,
                 cash: workspace.totals.funds / 100,
                 collectorMoneyUsed: p.collectorMoneyUsed / 100,
               }
@@ -604,7 +604,7 @@ function ChatSession({ open, onClose, workspace, accountId }: Props) {
                   {[
                     "Is my Home balance correct?",
                     "Who paid how much?",
-                    "Explain my remaining loan.",
+                    "Explain my unresolved spending.",
                   ].map((question) => (
                     <button
                       className="chat-starter"

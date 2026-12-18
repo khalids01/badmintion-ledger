@@ -167,8 +167,7 @@ export function TransactionsPage({
           ["all", t("All transactions")],
           ["contribution", t("Fee payment")],
           ["expense", t("Purchase / expense")],
-          ["loan_received", t("Member lent money to club")],
-          ["loan_repayment", t("Club repaid a member")],
+          ["loan_repayment", t("Money returned to member")],
         ].map(([key, label]) => (
           <button
             key={key}

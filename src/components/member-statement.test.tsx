@@ -9,7 +9,7 @@ afterEach(() => {
   cleanup();
   setLanguage("en");
 });
-it("separates total paid, personal spending, fees and remaining club debt", async () => {
+it("separates total paid, personal spending, fees without the loan system", async () => {
   const u = userEvent.setup();
   render(<MemberStatement data={demo} member={demo.members[0]} />);
   expect(screen.getByText("Total paid").closest("div")?.textContent).toContain(
@@ -21,9 +21,7 @@ it("separates total paid, personal spending, fees and remaining club debt", asyn
   expect(
     screen.getByText("Spent personally").closest("div")?.textContent,
   ).toContain("৳600");
-  expect(
-    screen.getByText("Club owes member").closest("div")?.textContent,
-  ).toContain("৳2,000");
+  expect(screen.queryByText("Club owes member")).toBeNull();
   await u.click(screen.getByText("Fee breakdown"));
   expect(
     screen.getByText("Counted toward fees").closest("div")?.textContent,
@@ -86,11 +84,9 @@ it("shows all five payments plus personal spending, excluding cancelled entries 
   );
   expect(screen.getByLabelText("Contribution breakdown").textContent).toBe("৳2,040 + ৳0 = ৳2,040");
   expect(
-    screen.getByText("Already repaid by club").closest("div")?.textContent,
+    screen.getByText("Money returned by club").closest("div")?.textContent,
   ).toContain("৳50");
-  expect(
-    screen.getByText("Club owes member").closest("div")?.textContent,
-  ).toContain("৳150");
+  expect(screen.queryByText("Club owes member")).toBeNull();
   expect(screen.queryByText("Cancelled payment")).toBeNull();
   expect(screen.queryByText("Another member")).toBeNull();
   await u.click(screen.getByRole("button", { name: "Payment details ৳500" }));

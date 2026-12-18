@@ -1,12 +1,9 @@
-import { useState } from "react";
 import { t } from "../lib/i18n";
 import type { Kind } from "../lib/types";
 import {
   ChevronRight,
-  ChevronLeft,
   ArrowDownLeft,
   ArrowUpRight,
-  HandCoins,
   Banknote,
 } from "lucide-react";
 
@@ -15,49 +12,6 @@ export function AddSheet({
 }: {
   onPick: (choice: { type: Kind; personal?: boolean } | "dues") => void;
 }) {
-  const [step, setStep] = useState<"menu" | "borrow">("menu");
-
-  if (step === "borrow") {
-    return (
-      <div className="add-options">
-        <button className="add-option" onClick={() => setStep("menu")}>
-          <span className="tx-icon loan_received" aria-hidden="true">
-            <ChevronLeft size={21} />
-          </span>
-          <span className="option-main">
-            <strong>{t("Back")}</strong>
-            <small>{t("Borrow or repay")}</small>
-          </span>
-        </button>
-        <button
-          className="add-option"
-          onClick={() => onPick({ type: "loan_received" })}
-        >
-          <span className="tx-icon loan_received" aria-hidden="true">
-            <HandCoins size={21} />
-          </span>
-          <span className="option-main">
-            <strong>{t("A member lent money")}</strong>
-            <small>{t("The club receives cash it must repay later.")}</small>
-          </span>
-          <ChevronRight size={19} />
-        </button>
-        <button
-          className="add-option"
-          onClick={() => onPick({ type: "loan_repayment" })}
-        >
-          <span className="tx-icon loan_repayment" aria-hidden="true">
-            <ArrowDownLeft size={21} />
-          </span>
-          <span className="option-main">
-            <strong>{t("The club repaid someone")}</strong>
-            <small>{t("Return part or all of a member’s loan.")}</small>
-          </span>
-          <ChevronRight size={19} />
-        </button>
-      </div>
-    );
-  }
 
   return (
     <div className="add-options">
@@ -87,13 +41,11 @@ export function AddSheet({
         </span>
         <ChevronRight size={19} />
       </button>
-      <button className="add-option" onClick={() => setStep("borrow")}>
-        <span className="tx-icon loan_received" aria-hidden="true">
-          <HandCoins size={21} />
-        </span>
+      <button className="add-option" onClick={() => onPick({ type: "loan_repayment" })}>
+        <span className="tx-icon loan_repayment" aria-hidden="true"><ArrowUpRight size={21} /></span>
         <span className="option-main">
-          <strong>{t("Borrow or repay")}</strong>
-          <small>{t("A member lent money or the club repaid a member")}</small>
+          <strong>{t("Record money returned")}</strong>
+          <small>{t("Record cash actually returned to a member.")}</small>
         </span>
         <ChevronRight size={19} />
       </button>

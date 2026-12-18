@@ -16,7 +16,7 @@ export const exportColumns = {
   date: "Last payment date",
   regular: "Regular player",
   due: "Remaining dues",
-  loan: "Club owes member",
+  loan: "Money returned by club",
   recorded: "Recorded total",
   unrecorded: "Unrecorded",
 } as const;
@@ -44,7 +44,7 @@ export function memberExportRows(data: Ledger, options: ExportOptions) {
       (!options.from || ledgerDate(tx.transaction_date) >= options.from) &&
       (!options.to || ledgerDate(tx.transaction_date) <= options.to),
   );
-  // Payments use the selected period; debt and dues are cumulative through end date.
+  // Payments use the selected period; returns and dues are cumulative through end date.
   const untilEnd = data.transactions.filter(
     (tx) => !options.to || ledgerDate(tx.transaction_date) <= options.to,
   );
@@ -95,7 +95,7 @@ export function memberExportRows(data: Ledger, options: ExportOptions) {
             : "—",
         regular: t(isTemporaryMember(member) ? "No" : "Yes"),
         due: money(b.outstanding),
-        loan: money(b.loans),
+        loan: money(b.repaid),
       };
       return Object.fromEntries(
         options.columns.map((key) => [t(exportColumns[key]), values[key]]),

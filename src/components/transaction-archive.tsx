@@ -52,13 +52,13 @@ export function TransactionArchive({
       if (!(await onRestore(tx)))
         setError(
           t(
-            "Could not restore this entry. Check linked payments and loan balances, then try again.",
+            "Could not restore this entry. Check linked payments, then try again.",
           ),
         );
     } catch {
       setError(
         t(
-          "Could not restore this entry. Check linked payments and loan balances, then try again.",
+          "Could not restore this entry. Check linked payments, then try again.",
         ),
       );
     } finally {
@@ -94,7 +94,7 @@ export function TransactionArchive({
               {tx.description || transactionLabel(tx)}
             </button>
             <strong>{money(minor(tx.amount))}</strong>
-            {onRestore && (
+            {onRestore && tx.type !== "loan_received" && tx.personal_settlement !== "loan" && (
               <button
                 className="button secondary"
                 disabled={busy || restoring}
@@ -128,7 +128,7 @@ export function TransactionArchive({
         }}
         title={t("Restore entry")}
         description={t(
-          "Restore this entry and recalculate balances? Loan and linked-payment checks still apply.",
+          "Restore this entry and recalculate balances? Linked-payment checks still apply.",
         )}
         confirmLabel={t("Restore")}
         onConfirm={() => {

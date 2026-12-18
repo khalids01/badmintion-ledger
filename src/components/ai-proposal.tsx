@@ -35,7 +35,7 @@ function details(fields: Fields, data: Ledger, table: string) {
       fields.type === "expense"
         ? t("Expense")
         : fields.type === "loan_repayment"
-          ? t("Club repaid member")
+          ? t("Money returned to member")
           : t(paymentTypeLabels[paymentType(tx)]),
     Member: member?.name || "—",
     Category:
@@ -50,11 +50,7 @@ function details(fields: Fields, data: Ledger, table: string) {
           )
         : "—",
     Settlement: fields.personal_settlement
-      ? t(
-          fields.personal_settlement === "loan"
-            ? "Club will repay"
-            : "Counts toward fees",
-        )
+      ? t("Counts toward fees")
       : "—",
     Note: paymentNote(tx) || "—",
   };

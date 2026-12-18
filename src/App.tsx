@@ -31,7 +31,7 @@ import {
 } from "./features/ledger-forms";
 import { supabase } from "./lib/supabase";
 import type { Member, Transaction } from "./lib/types";
-import { X, Activity, ShieldCheck, Plus, HandCoins } from "lucide-react";
+import { X, Activity, ShieldCheck, Plus } from "lucide-react";
 
 const pageTitles: Record<Page, string> = {
   Home: "Home",
@@ -343,7 +343,6 @@ function App() {
             session={session}
             readOnly={readOnly}
             onOpenCash={() => setEdit({ kind: "cash" })}
-            onOpenLoans={() => setEdit({ kind: "loans" })}
             onOpenMember={openMember}
             onRecordPayment={() => openRecordPayment()}
             onOpenAddExpense={() =>
@@ -434,12 +433,12 @@ function App() {
                 <div>
                   <dt>
                     {t("Cash received from members")}{" "}
-                    <small>{t("Fee payments + loans")}</small>
+                    <small>{t("Recorded cash payments")}</small>
                   </dt>
                   <dd>{money(cash.cashIn)}</dd>
                 </div>
                 <div>
-                  <dt>{t("Cash spent / repaid")}</dt>
+                  <dt>{t("Cash spent / returned")}</dt>
                   <dd>−{money(cash.cashOut)}</dd>
                 </div>
                 <div className="statement-emphasis">
@@ -457,35 +456,6 @@ function App() {
                 {t("See all money movements")}
               </button>
             </div>
-          ) : edit.kind === "loans" ? (
-            <div className="member-statement">
-              {data.members
-                .filter((m) => totals.members[m.id].loans > 0)
-                .map((m) => (
-                  <button
-                    className="add-option"
-                    key={m.id}
-                    onClick={() => setEdit({ kind: "details", member: m })}
-                  >
-                    <span className="tx-icon loan_received">
-                      <HandCoins size={20} />
-                    </span>
-                    <span className="option-main">
-                      <strong>
-                        {m.name}
-                        {m.is_me ? t(" (You)") : ""}
-                      </strong>
-                      <small>{t("Club owes this member")}</small>
-                    </span>
-                    <strong>{money(totals.members[m.id].loans)}</strong>
-                  </button>
-                ))}
-              {totals.loans === 0 && (
-                <p className="form-hint">
-                  {t("No member loans remain to be repaid.")}
-                </p>
-              )}
-            </div>
           ) : edit.kind === "transaction" ? (
             <TransactionForm
               key={edit.record?.id || edit.type + (edit.memberId || "")}
@@ -496,14 +466,6 @@ function App() {
               initialMemberId={edit.memberId}
               busy={workspace.busy}
               onSave={(v) => {
-                if (
-                  edit.record?.type === "contribution" &&
-                  !Array.isArray(v) &&
-                  v.type === "loan_repayment" &&
-                  v.id
-                ) {
-                  return workspace.save("transactions", v);
-                }
                 return save("transactions", v, edit.record?.id, edit.record?.updated_at);
               }}
               onLinked={(record) =>
@@ -558,7 +520,6 @@ function App() {
                   ? undefined
                   : (tx) => workspace.archiveTransaction(tx, true)
               }
-              onRecordRepayment={readOnly ? undefined : (m) => setEdit({ kind: "transaction", type: "loan_repayment", memberId: m.id })}
               onRecordPayment={
                 readOnly ? undefined : (m) => openRecordPayment(m)
               }
@@ -586,8 +547,6 @@ function modalTitle(edit: NonNullable<Edit>): string {
       return t("Add");
     case "cash":
       return t("Where is the club’s cash?");
-    case "loans":
-      return t("Who must the club repay?");
     case "view-tx":
       return t("Transaction details");
     case "transaction":

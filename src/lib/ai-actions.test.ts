@@ -40,7 +40,7 @@ it("builds member, payment and personal-expense drafts without modifying the led
             category_id: "c1",
             funding_source: "member_personal",
             member_id: "m0",
-            personal_settlement: "loan",
+            personal_settlement: "contribution",
             note: "Cork",
           },
         },
@@ -51,7 +51,7 @@ it("builds member, payment and personal-expense drafts without modifying the led
   expect(proposal.operations).toHaveLength(3);
   expect(checkedProposal(proposal)).toBeTruthy();
   expect(proposal.operations[1].after.notes).toContain("date unknown");
-  expect(proposal.operations[2].after.personal_settlement).toBe("loan");
+  expect(proposal.operations[2].after.personal_settlement).toBe("contribution");
   expect(JSON.stringify(demo)).toBe(original);
 });
 it("rejects guessed IDs, ambiguous members, unsafe fields and invalid dates", () => {
@@ -112,13 +112,14 @@ it("rejects guessed IDs, ambiguous members, unsafe fields and invalid dates", ()
               category_id: "c1",
               funding_source: "member_personal",
               member_id: "m0",
+              personal_settlement: "loan",
             },
           },
         ],
       },
       "demo",
     ),
-  ).toThrow(/fees or/);
+  ).toThrow(/Loan accounting is disabled/);
 });
 it("keeps imported dates and notes unchanged when only the amount is edited", () => {
   const original = {

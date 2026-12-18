@@ -1,4 +1,4 @@
-import { calculate, minor, fundingPosition } from "./accounting.ts";
+import { minor, fundingPosition } from "./accounting.ts";
 import type { Ledger, Transaction } from "../../../src/lib/types.ts";
 export type Fields = Record<string, string | number | boolean | null>;
 export type RawOperation = {
@@ -224,7 +224,6 @@ export function buildProposal(
       if (
         ![
           "contribution",
-          "loan_received",
           "loan_repayment",
           "expense",
         ].includes(String(after.type))
@@ -284,13 +283,14 @@ export function buildProposal(
             throw new Error("Choose the member who paid personally");
           if (f.personal_settlement !== undefined)
             after.personal_settlement = f.personal_settlement;
+          else after.personal_settlement = "contribution";
           if (
-            !["loan", "contribution"].includes(
+            !["contribution"].includes(
               String(after.personal_settlement),
             )
           )
             throw new Error(
-              "Ask whether the personal purchase counts toward fees or must be repaid",
+              "Loan accounting is disabled; personal purchases count toward contributions",
             );
           after.payment_method = null;
         } else {
@@ -392,8 +392,6 @@ export function buildProposal(
     }
     source.push(raw);
   }
-  if (Object.values(calculate(staged).members).some((m) => m.loans < 0))
-    throw new Error("The draft would repay more than the outstanding loan");
   const proposal: AiProposal = {
     id: crypto.randomUUID(),
     summary: text(args.summary || "Proposed ledger changes", 300),
@@ -437,7 +435,7 @@ export function findLedgerRecords(data: Ledger, args: Record<string, unknown>) {
           recorded: p.recordedTotal / 100,
           unrecorded: p.unrecorded / 100,
           due: p.due / 100,
-          loan: p.loan / 100,
+          returned: p.repaid / 100,
         };
       }),
     };
@@ -540,8 +538,7 @@ export const editTool = {
                     type: "string",
                     enum: [
                       "contribution",
-                      "loan_received",
-                      "loan_repayment",
+                                  "loan_repayment",
                       "expense",
                     ],
                   },
@@ -564,7 +561,7 @@ export const editTool = {
                   },
                   personal_settlement: {
                     type: "string",
-                    enum: ["loan", "contribution"],
+                    enum: ["contribution"],
                   },
                   note: { type: "string" },
                   purpose: {

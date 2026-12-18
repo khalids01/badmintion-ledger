@@ -7,7 +7,7 @@ set local role authenticated;
 do $$
 declare
  m uuid:=gen_random_uuid(); a uuid:=gen_random_uuid(); b uuid:=gen_random_uuid(); c uuid:=gen_random_uuid();
- lender uuid:=gen_random_uuid(); repayment uuid:=gen_random_uuid();
+ repayment uuid:=gen_random_uuid();
  stamp timestamptz; payload jsonb; failed boolean:=false;
 begin
  insert into public.members(id,owner_id,name) values(m,auth.uid(),'Disposable payment batch verification');
@@ -26,7 +26,6 @@ begin
  exception when serialization_failure then failed:=true;
  end;
  if not failed or (select amount from public.transactions where id=a)<>11 then raise exception 'Stale batch was not atomic'; end if;
- insert into public.transactions(id,owner_id,member_id,type,amount,payment_method) values(lender,auth.uid(),m,'loan_received',20,'cash');
  insert into public.transactions(id,owner_id,member_id,type,amount,payment_method,notes)
  values(repayment,auth.uid(),m,'loan_repayment',5,'cash','[Linked transaction: '||a::text||']');
  failed:=false;

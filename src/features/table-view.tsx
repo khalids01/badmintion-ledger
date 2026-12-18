@@ -18,6 +18,7 @@ import {
   withTemporaryMark,
   withoutTemporaryMark,
 } from "../lib/presentation";
+import { unresolvedMember } from "../../supabase/functions/_shared/accounting";
 import { ledgerDate } from "../lib/member-export";
 import { DatePicker, validDate } from "../components/ui/date-picker";
 import { SelectField } from "../components/ui/select";
@@ -49,7 +50,7 @@ const definitions: Record<Sheet, Column[]> = {
     { key: "unrecorded", label: "Unrecorded", numeric: true },
     { key: "personal", label: "Spent personally", numeric: true },
     { key: "fee", label: "Counted toward fees", numeric: true },
-    { key: "loan", label: "Club owes member", numeric: true },
+    { key: "repaid", label: "Money returned by club", numeric: true },
     { key: "membership", label: "Regular player", edit: "membership" },
     { key: "date", label: "Last payment date" },
   ],
@@ -72,9 +73,7 @@ const definitions: Record<Sheet, Column[]> = {
   ],
   Credit: [
     { key: "name", label: "Member" },
-    { key: "borrowed", label: "Lent", numeric: true },
-    { key: "repaid", label: "Repaid", numeric: true },
-    { key: "loan", label: "Still owed", numeric: true },
+    { key: "repaid", label: "Money returned", numeric: true },
   ],
   Unrecorded: [
     { key: "item", label: "Calculation" },
@@ -112,7 +111,7 @@ export function TableView({
     Players: ["name", "total", "due"],
     Payments: ["date", "name", "amount", "type"],
     Expenses: ["date", "item", "amount", "funding"],
-    Credit: ["name", "borrowed", "repaid", "loan"],
+    Credit: ["name", "repaid"],
     Unrecorded: ["item", "amount"],
   });
   const [sort, setSort] = useState({ key: "name", direction: 1 }),
@@ -125,11 +124,11 @@ export function TableView({
     } | null>(null),
     [error, setError] = useState("");
   const [recordGap, setRecordGap] = useState<
-    "contribution" | "loan_received" | null
+    "contribution" | null
   >(null);
-  const collector = data.members.find((member) => member.is_me);
+  const collector = unresolvedMember(data);
   const position = collector ? memberPosition(data, collector.id) : null;
-  const gap = Math.max(0, -totals.funds);
+  const gap = Math.max(0, workspace.cash.cashExpenses - workspace.cash.cashIn);
   const detail = sheet === "Credit" && !!creditMember;
   const allColumns = detail ? definitions.Payments : definitions[sheet];
   const visibleColumns = detail
@@ -183,9 +182,7 @@ export function TableView({
           tx.funding_source === "group_funds" ? "Club cash" : "Personal money",
         ),
         settlement: t(
-          tx.personal_settlement === "loan"
-            ? "Loan"
-            : tx.personal_settlement === "contribution"
+          tx.personal_settlement === "contribution"
               ? "Fee payment"
               : "—",
         ),
@@ -227,7 +224,7 @@ export function TableView({
           unrecorded: p.unrecorded,
           fee: period.credit,
           due: b.outstanding,
-          loan: b.loans,
+          repaid: b.repaid,
         };
         return {
           id: member.id,
@@ -253,7 +250,6 @@ export function TableView({
         (row) =>
           status === "all" ||
           (status === "due" && row.numbers.due > 0) ||
-          (status === "loan" && row.numbers.loan > 0) ||
           (status === "settled" && row.numbers.due === 0),
       );
   if (sheet === "Payments")
@@ -282,20 +278,14 @@ export function TableView({
           .filter(
             (tx) =>
               (tx.member_id === creditMember &&
-                (tx.type === "loan_received" ||
-                  tx.type === "loan_repayment")) ||
-              (tx.type === "expense" &&
-                tx.paid_by_member_id === creditMember &&
-                tx.personal_settlement === "loan"),
+                tx.type === "loan_repayment"),
           )
           .map(txRow)
       : selectedMembers
           .map((member) => {
             const b = totals.members[member.id],
               numbers = {
-                borrowed: b.borrowed,
                 repaid: b.repaid,
-                loan: b.loans,
               };
             return {
               id: member.id,
@@ -312,18 +302,11 @@ export function TableView({
               },
             };
           })
-          .filter((row) =>
-            status === "settled"
-              ? row.numbers.loan === 0 && row.numbers.borrowed > 0
-              : status === "all"
-                ? row.numbers.borrowed > 0
-                : row.numbers.loan > 0,
-          );
+          .filter((row) => row.numbers.repaid > 0);
   if (sheet === "Unrecorded") {
     const cashIn = workspace.cash.cashIn;
     const parts: [string, number][] = [
       ["Cash expenses", workspace.cash.cashExpenses],
-      ["Loan repayments", workspace.cash.cashOut - workspace.cash.cashExpenses],
       ["Cash from everyone else", -(cashIn - (position?.cashPaid || 0))],
       ["My recorded cash", -(position?.cashPaid || 0)],
       ["Unrecorded funding", gap],
@@ -545,7 +528,7 @@ export function TableView({
             } else if (column.key === "cash") {
               setMemberId(row.id);
               setSheet("Payments");
-            } else if (column.key === "loan") {
+            } else if (column.key === "repaid") {
               setCreditMember(row.id);
               setSheet("Credit");
             } else if (column.key === "unrecorded") {
@@ -605,7 +588,7 @@ export function TableView({
               reset();
             }}
           >
-            {t(name)}
+            {t(name === "Credit" ? "Money returned" : name)}
           </button>
         ))}
       </div>
@@ -708,7 +691,7 @@ export function TableView({
                   ]}
                 />
               )}
-              {(sheet === "Players" || sheet === "Credit") && !detail && (
+              {sheet === "Players" && !detail && (
                 <SelectField
                   label={t("Balance filter")}
                   value={status}
@@ -717,12 +700,9 @@ export function TableView({
                     { value: "all", label: t("All balances") },
                     {
                       value: "due",
-                      label: t(sheet === "Credit" ? "Still owed" : "Still due"),
+                      label: t("Still due"),
                     },
                     { value: "settled", label: t("Settled") },
-                    ...(sheet === "Players"
-                      ? [{ value: "loan", label: t("Club owes member") }]
-                      : []),
                   ]}
                 />
               )}
@@ -735,7 +715,6 @@ export function TableView({
                     options={[
                       { value: "all", label: t("All payments") },
                       { value: "contribution", label: t("Fee payment") },
-                      { value: "loan_received", label: t("Loan") },
                     ]}
                   />
                   <SelectField
@@ -799,7 +778,7 @@ export function TableView({
       </div>
       {detail && (
         <button className="text-button" onClick={() => setCreditMember("")}>
-          ← {t("Back to credit totals")}
+          ← {t("Back to money returned")}
         </button>
       )}
       {sheet === "Players" && gap > 0 && (
@@ -812,7 +791,7 @@ export function TableView({
       {sheet === "Players" && (from || to) && (
         <p className="form-hint">
           {t(
-            "Payment columns use the selected period. Dues, loans and unrecorded funding remain all-time balances.",
+            "Payment columns use the selected period. Dues and unresolved spending remain all-time balances.",
           )}
         </p>
       )}
@@ -823,7 +802,7 @@ export function TableView({
           </h3>
           <p>
             {t(
-              "This money is already included in the collector’s combined total. Record it below to classify it as a loan or fee payment.",
+              "This amount is already included in the selected player’s total. Record it only if you have an actual payment to enter.",
             )}
           </p>
           {position && (
@@ -834,12 +813,6 @@ export function TableView({
           )}
           {!readOnly && collector && gap > 0 && (
             <div className="form-actions">
-              <button
-                className="button secondary"
-                onClick={() => setRecordGap("loan_received")}
-              >
-                {t("Record as my loan")}
-              </button>
               <button
                 className="button secondary"
                 onClick={() => setRecordGap("contribution")}
@@ -968,11 +941,7 @@ export function TableView({
       )}
       {recordGap && collector && (
         <Modal
-          title={t(
-            recordGap === "loan_received"
-              ? "Record as my loan"
-              : "Record as my payment",
-          )}
+          title={t("Record as my payment")}
           onClose={() => {
             if (!workspace.busy) setRecordGap(null);
           }}

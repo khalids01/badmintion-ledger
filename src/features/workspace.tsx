@@ -13,7 +13,6 @@ export function WorkspaceView({
   session,
   readOnly,
   onOpenCash,
-  onOpenLoans,
   onOpenMember,
   onRecordPayment,
   onOpenAddExpense,
@@ -32,7 +31,6 @@ export function WorkspaceView({
   session: Session;
   readOnly?: boolean;
   onOpenCash: () => void;
-  onOpenLoans: () => void;
   onOpenMember: (member: Member) => void;
   onRecordPayment: () => void;
   onOpenAddExpense: () => void;
@@ -57,7 +55,6 @@ export function WorkspaceView({
           workspace={workspace}
           readOnly={readOnly}
           onOpenCash={onOpenCash}
-          onOpenLoans={onOpenLoans}
           onOpenMember={onOpenMember}
           onRecordPayment={onRecordPayment}
           onOpenAddExpense={onOpenAddExpense}

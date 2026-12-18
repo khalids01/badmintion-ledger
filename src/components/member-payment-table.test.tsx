@@ -154,7 +154,7 @@ it("keeps general contribution cash distinct from personal expenses and loans", 
   expect(calculate(data).expenses).toBe(calculate(demo).expenses);
   expect(patch.notes).toContain("[Payment purpose: general]");
 });
-it("blocks breaking linked repayments and repaid loans", () => {
+it("blocks breaking linked cash returns and creating loans", () => {
   const source = {
       ...demo.transactions[0],
       id: "11111111-1111-4111-8111-111111111111",
@@ -191,7 +191,7 @@ it("blocks breaking linked repayments and repaid loans", () => {
       { amount: "100", date: "", purpose: "loan", note: "" },
       loan,
     ),
-  ).toThrow(/repayments greater/);
+  ).toThrow(/Loan accounting is disabled/);
 });
 
 it("preserves long notes including spaces across the description boundary", () => {

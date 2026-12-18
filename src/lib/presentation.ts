@@ -51,8 +51,8 @@ export function transactionLabel(t: Transaction) {
     const purpose = t.notes?.match(/\[Payment purpose: (entry|weekly|general)\]/)?.[1];
     return translate(purpose === "entry" ? "Entry fee" : purpose === "weekly" ? "Weekly fee" : purpose === "general" ? "General contribution" : "Fee payment");
   }
-  if (t.type === "loan_received") return translate("Member lent money");
-  if (t.type === "loan_repayment") return translate("Club repaid member");
+  if (t.type === "loan_received") return translate("Historical loan entry");
+  if (t.type === "loan_repayment") return translate("Money returned to member");
   return t.funding_source === "member_personal"
     ? translate("Member-funded expense")
     : translate("Cash expense");

@@ -13,7 +13,7 @@ export const paymentTypeLabels: Record<PaymentType, string> = {
   entry: "Entry fee",
   weekly: "Weekly fee",
   general: "General contribution",
-  loan: "Loan",
+  loan: "Historical loan entry",
 };
 const purposePattern = /(?:^|\n)\[Payment purpose: (entry|weekly|general)\]/g;
 const datePattern =
@@ -54,6 +54,7 @@ export function paymentPatch(
   if (amount <= 0) throw new Error("Enter a valid amount greater than zero");
   if (!data.members.some((m) => m.id === memberId))
     throw new Error("Choose a member");
+  if (draft.purpose === "loan") throw new Error("Loan accounting is disabled.");
   if (!paymentTypes.includes(draft.purpose))
     throw new Error("Choose a payment type");
   if (draft.note.length > 1500)
@@ -71,26 +72,11 @@ export function paymentPatch(
         0,
       )
     : 0;
-  const activeLink = record ? linkedEntry(data, record) : undefined;
-  if (
-    allocated > amount ||
-    ((allocated > 0 || (activeLink && !activeLink.voided_at)) &&
-      draft.purpose === "loan")
-  )
+  if (allocated > amount)
     throw new Error(
       "Undo the linked repayment before reducing or changing this payment",
     );
-  const type = draft.purpose === "loan" ? "loan_received" : "contribution";
-  if (record?.type === "loan_received") {
-    const balance =
-      calculate(data).members[memberId].loans -
-      minor(record.amount) +
-      (type === "loan_received" ? amount : 0);
-    if (balance < 0)
-      throw new Error(
-        "This change would leave repayments greater than the member's loans",
-      );
-  }
+  const type = "contribution";
   // The database requires a timestamp; an explicit marker means the posting date
   // is never presented as the actual payment date or counted in date filters.
   const postedDate =
@@ -106,7 +92,7 @@ export function paymentPatch(
   const notes = [
     text.length > 250 ? "[Payment note continuation]" + text.slice(250) : "",
     ...markers,
-    draft.purpose && draft.purpose !== "loan"
+    draft.purpose
       ? `[Payment purpose: ${draft.purpose}]`
       : "",
     !draft.date

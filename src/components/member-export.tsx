@@ -41,7 +41,7 @@ export function MemberExport({ data, onClose }: {data: Ledger; onClose:()=>void}
         <button className="chip" onClick={()=>setMembers(data.members.filter(isTemporaryMember).map(m=>m.id))}>{t("Temporary players")}</button>
       </div>{data.members.map(m=><label className="checkbox" key={m.id}><input type="checkbox" checked={members.includes(m.id)} onChange={e=>setMembers(e.target.checked?[...members,m.id]:members.filter(id=>id!==m.id))}/>{m.name}</label>)}</fieldset>
       <div className="form-columns"><label>{t("From date")}<DatePicker label={t("From date")} value={from} onValueChange={setFrom}/></label><label>{t("To date")}<DatePicker label={t("To date")} value={to} min={from} onValueChange={setTo}/></label></div>
-      <p className="form-hint">{t("Payments use the selected period. Dues and loans are balances at the end date. Unknown payment dates are excluded from date ranges.")}</p>
+      <p className="form-hint">{t("Payments use the selected period. Dues and money returned are cumulative through the end date. Unknown payment dates are excluded from date ranges.")}</p>
     </div></details>
     {!valid && <p role="alert">{t("Select at least one column and member, and a valid date range.")}</p>}
     <div className="export-scroll"><div className="export-paper" ref={preview}><h3>{t("Member payments")}</h3><p>{from || to ? `${from || "…"} — ${to || "…"}` : t("All time")}</p><table><thead><tr>{columns.map(c=><th key={c}>{t(exportColumns[c])}</th>)}</tr></thead><tbody>{rows.map((row,i)=><tr key={i}>{Object.values(row).map((v,j)=><td key={j}>{v}</td>)}</tr>)}</tbody></table></div></div>

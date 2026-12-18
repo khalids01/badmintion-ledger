@@ -350,7 +350,7 @@ export function MemberPaymentTable({
                   purpose: purpose as PaymentDraft["purpose"],
                 })
               }
-              options={paymentTypes.map((value) => ({
+              options={paymentTypes.filter((value) => value !== "loan").map((value) => ({
                 value,
                 label: t(paymentTypeLabels[value]),
               }))}
@@ -375,7 +375,6 @@ export function MemberPaymentTable({
               )}
             </small>
           )}
-          {draft.purpose === "loan" && <small>{t("Club will repay")}</small>}
           <small>
             {t("Queue this change, then review all changes before saving.")}
           </small>
@@ -625,7 +624,7 @@ export function MemberPaymentTable({
       )}
       {!!other.length && (
         <details className="fee-details">
-          <summary>{t("Personal purchases and repayments")}</summary>
+          <summary>{t("Personal purchases and money returned")}</summary>
           {other.map((tx) => (
             <button
               className="payment-row"

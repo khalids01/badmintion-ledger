@@ -50,15 +50,17 @@ export function MemberStatement({
           <dt>{t("Still due from member")}</dt>
           <dd>{money(balance.outstanding)}</dd>
         </div>
-        <div className="statement-emphasis">
-          <dt>{t("Club owes member")}</dt>
-          <dd>{money(balance.loans)}</dd>
-        </div>
         {balance.repaid > 0 && (
-          <div>
-            <dt>{t("Already repaid by club")}</dt>
-            <dd>{money(balance.repaid)}</dd>
-          </div>
+          <>
+            <div>
+              <dt>{t("Money returned by club")}</dt>
+              <dd>{money(balance.repaid)}</dd>
+            </div>
+            <div>
+              <dt>{t("Net contribution")}</dt>
+              <dd>{money(position.netWithUnrecorded)}</dd>
+            </div>
+          </>
         )}
       </dl>
       <details className="fee-details">

@@ -73,7 +73,7 @@ describe("optional expense dates", () => {
   });
 });
 
-it("previews fees and warns that extra credit is separate from a loan", async () => {
+it("previews extra fee credit without offering a loan", async () => {
   const u = userEvent.setup();
   render(
     <TransactionForm
@@ -87,9 +87,7 @@ it("previews fees and warns that extra credit is separate from a loan", async ()
   await u.selectOptions(screen.getByLabelText("Member"), "m0");
   await u.type(screen.getByLabelText("Amount (BDT)"), "200");
   expect(screen.getByRole("status").textContent).toContain("extra fee credit");
-  expect(screen.getByRole("status").textContent).toContain(
-    "record that part separately as a member loan",
-  );
+  expect(screen.getByRole("status").textContent).not.toContain("loan");
 });
 it("previews member-provided items without increasing club cash", async () => {
   const u = userEvent.setup();
@@ -141,183 +139,32 @@ it("previews a new weekly period before assigning fees", async () => {
   );
 });
 
-describe("payment used to repay a loan", () => {
-  async function setup(amount = "500") {
-    const save = vi.fn(),
-      u = userEvent.setup();
-    render(
-      <TransactionForm
-        data={demo}
-        type="contribution"
-        busy={false}
-        onSave={save}
-        onVoid={() => {}}
-      />,
-    );
-    await u.selectOptions(screen.getByLabelText("Member"), "m2");
-    await u.type(screen.getByLabelText("Amount (BDT)"), amount);
-    await u.click(screen.getByLabelText("Use this payment to repay a loan"));
-    return { save, u };
-  }
-  it("saves the full fee payment and a linked repayment to the lender", async () => {
-    const { save, u } = await setup();
-    expect(screen.getByRole("status").textContent).toContain(
-      "Cash in hand will be ৳7,400",
-    );
-    expect(screen.getByRole("status").textContent).toContain(
-      "remaining loan ৳1,500",
-    );
+describe("cash returns without borrowing", () => {
+  it("records an actual cash return without a loan", async () => {
+    const u = userEvent.setup(), save = vi.fn();
+    const data = { ...demo, transactions: demo.transactions.filter(tx => tx.type !== "loan_received") };
+    render(<TransactionForm data={data} type="loan_repayment" initialMemberId="m0" busy={false} onSave={save} onVoid={() => {}} />);
+    await u.type(screen.getByLabelText("Amount (BDT)"), "500");
     await u.click(screen.getByText("Save transaction"));
-    const [payment, repayment] = save.mock.calls[0][0];
-    expect(payment).toMatchObject({
-      type: "contribution",
-      amount: "500",
-      member_id: "m2",
-    });
-    expect(repayment).toMatchObject({
-      type: "loan_repayment",
-      amount: "500",
-      member_id: "m0",
-    });
-    expect(payment.notes).toContain(repayment.id);
-    expect(repayment.notes).toContain(payment.id);
+    expect(save).toHaveBeenCalledWith(expect.objectContaining({ type: "loan_repayment", amount: "500", member_id: "m0" }));
+    expect(screen.queryByRole("option", { name: "Historical loan entry" })).toBeNull();
+    expect(calculate(data).members.m0.loans).toBe(0);
   });
-  it("allows a partial repayment and leaves the rest in club cash", async () => {
-    const { save, u } = await setup();
-    await u.clear(screen.getByLabelText("Repayment amount (BDT)"));
-    await u.type(screen.getByLabelText("Repayment amount (BDT)"), "200");
-    expect(screen.getByRole("status").textContent).toContain(
-      "Cash in hand will be ৳7,700",
-    );
-    await u.click(screen.getByText("Save transaction"));
-    expect(save.mock.calls[0][0][1].amount).toBe("200");
-  });
-  for (const [amount, repayment] of [
-    ["500", "501"],
-    ["2500", "2100"],
-    ["500", "0"],
-    ["500", "oops"],
-  ]) {
-    it(`rejects invalid repayment ${repayment} on payment ${amount}`, async () => {
-      const { save, u } = await setup(amount);
-      await u.clear(screen.getByLabelText("Repayment amount (BDT)"));
-      await u.type(screen.getByLabelText("Repayment amount (BDT)"), repayment);
-      await u.click(screen.getByText("Save transaction"));
-      expect(save).not.toHaveBeenCalled();
-    });
-  }
-  it("keeps normal payment saving when repayment is switched off", async () => {
-    const { save, u } = await setup();
-    await u.click(screen.getByLabelText("Use this payment to repay a loan"));
-    await u.click(screen.getByText("Save transaction"));
-    expect(save).toHaveBeenCalledWith(
-      expect.objectContaining({ type: "contribution", amount: "500" }),
-    );
-    expect(Array.isArray(save.mock.calls[0][0])).toBe(false);
+
+  it("prevents reducing a linked payment below its actual cash return", async () => {
+    const u = userEvent.setup(), save = vi.fn();
+    const record = { ...demo.transactions[0], id: "11111111-1111-4111-8111-111111111111" };
+    const refund = { ...record, id: "return", type: "loan_repayment" as const, amount: 500, notes: withLink("", record.id) };
+    const data = { ...demo, transactions: [record, refund] };
+    render(<TransactionForm data={data} type="contribution" record={record} busy={false} onSave={save} onVoid={() => {}} />);
+    await u.clear(screen.getByLabelText("Amount (BDT)"));
+    await u.type(screen.getByLabelText("Amount (BDT)"), "100");
+    await u.click(screen.getByText("Save changes"));
+    expect(await screen.findByText("Correct linked cash returns before changing this payment.")).toBeTruthy();
+    expect(save).not.toHaveBeenCalled();
   });
 });
 
-describe("repayment from a recorded payment", () => {
-  it("inserts only a 500 repayment, leaving the original payer credited", async () => {
-    const u = userEvent.setup(),
-      save = vi.fn(
-        async (value: Record<string, unknown> | Record<string, unknown>[]) => {
-          void value;
-          return true;
-        },
-      );
-    const record = {
-      ...demo.transactions[0],
-      id: crypto.randomUUID(),
-      amount: 500,
-      member_id: "m2",
-    };
-    const data = { ...demo, transactions: [...demo.transactions, record] };
-    render(
-      <TransactionForm
-        data={data}
-        type="contribution"
-        record={record}
-        busy={false}
-        onSave={save}
-        onVoid={() => {}}
-      />,
-    );
-    await u.click(screen.getByText("Apply to loan repayment"));
-    await u.click(screen.getByText("Save repayment"));
-    const repayment = save.mock.calls[0][0];
-    expect(Array.isArray(repayment)).toBe(false);
-    expect(repayment).toMatchObject({
-      type: "loan_repayment",
-      member_id: "m0",
-      amount: "500",
-      payment_method: "mobile_wallet",
-    });
-    const result = calculate({
-      ...data,
-      transactions: [
-        ...data.transactions,
-        repayment as unknown as typeof record,
-      ],
-    });
-    expect(result.members.m0.loans).toBe(150000);
-    expect(result.members.m2.credit).toBe(200000);
-    expect(result.funds).toBe(calculate(data).funds - 50000);
-    expect(record.amount).toBe(500);
-  });
-  it("excludes voided allocations and rejects use above remaining payment", async () => {
-    const u = userEvent.setup(),
-      save = vi.fn();
-    const record = {
-      ...demo.transactions[0],
-      id: crypto.randomUUID(),
-      amount: 500,
-    };
-    const allocation = {
-      ...demo.transactions[0],
-      id: crypto.randomUUID(),
-      type: "loan_repayment" as const,
-      amount: 300,
-      notes: withLink("", record.id),
-    };
-    const data = {
-      ...demo,
-      transactions: [
-        ...demo.transactions,
-        record,
-        allocation,
-        {
-          ...allocation,
-          id: crypto.randomUUID(),
-          amount: 100,
-          voided_at: record.created_at,
-        },
-      ],
-    };
-    render(
-      <TransactionForm
-        data={data}
-        type="contribution"
-        record={record}
-        busy={false}
-        onSave={save}
-        onVoid={() => {}}
-      />,
-    );
-    await u.click(screen.getByText("Apply to loan repayment"));
-    expect(
-      (screen.getByLabelText("Repayment amount (BDT)") as HTMLInputElement)
-        .value,
-    ).toBe("200");
-    await u.clear(screen.getByLabelText("Repayment amount (BDT)"));
-    await u.type(screen.getByLabelText("Repayment amount (BDT)"), "201");
-    await u.click(screen.getByText("Save repayment"));
-    expect(save).not.toHaveBeenCalled();
-    expect(
-      screen.getByText(/cannot exceed the remaining unapplied/),
-    ).toBeTruthy();
-  });
-});
 it("assigns fees only to explicitly selected players", async () => {
   const u = userEvent.setup(), save = vi.fn();
   const members = demo.members.map((m, i) => i === 0 ? { ...m, notes: withTemporaryMark("Guest") } : m);

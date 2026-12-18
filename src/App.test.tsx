@@ -221,18 +221,14 @@ describe("ledger workflows", () => {
       screen.getByRole("button", { name: /Fahim Rahman/ }).textContent,
     ).toContain("৳1,200");
   });
-  it("prevents excessive loan repayment", async () => {
+  it("prevents returning more than available club cash", async () => {
     const u = userEvent.setup();
     await mount();
-    await openAddOnSheet(u, /^Borrow or repay/);
-    const dialog = screen.getByRole("dialog");
-    await u.click(
-      within(dialog).getByRole("button", { name: /^The club repaid someone/ }),
-    );
-    await u.selectOptions(screen.getByLabelText("Lender"), "m0");
-    await u.type(screen.getByLabelText("Amount (BDT)"), "2500");
+    await openAddOnSheet(u, /^Record money returned/);
+    await u.selectOptions(screen.getByLabelText("Member receiving money"), "m0");
+    await u.type(screen.getByLabelText("Amount (BDT)"), "100000");
     await u.click(screen.getByText("Save transaction"));
-    expect(await screen.findByText(/Repayment exceeds/)).toBeTruthy();
+    expect(await screen.findByText(/Cash return exceeds available club cash/)).toBeTruthy();
     expect(screen.getByRole("dialog")).toBeTruthy();
   });
   it("voids a transaction with a reason", async () => {
@@ -336,14 +332,13 @@ it("hides cached ledger data when an existing session becomes banned", async () 
 });
 
 describe("balance explanations", () => {
-  it("shows the cash breakdown and the members the club owes", async () => {
+  it("shows the cash breakdown without club debt", async () => {
     const u = userEvent.setup();
     await mount();
     await u.click(screen.getByRole("button", { name: /Cash in hand/ }));
     expect(await screen.findByText("Cash received from members")).toBeTruthy();
     await u.click(screen.getByLabelText("Close"));
-    await u.click(screen.getByRole("button", { name: /Club debt/ }));
-    expect(await screen.findByText("Who must the club repay?")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /Club debt/ })).toBeNull();
   });
   it("opens the member-funded purchase form from Add expense", async () => {
     const u = userEvent.setup();
@@ -354,7 +349,7 @@ describe("balance explanations", () => {
       "member_personal",
     );
     expect(
-      screen.getByLabelText("Should this count as their payment or a loan?"),
+      screen.getByText("The purchase counts toward the member’s contribution. No club cash moves."),
     ).toBeTruthy();
   });
 });
@@ -426,47 +421,19 @@ describe("member payment clarity and preferences", () => {
   });
 });
 
-describe("linked payment persistence", () => {
-  async function fill() {
+describe("cash return persistence", () => {
+  it("records only a cash return and preserves the original member contributions", async () => {
     const u = userEvent.setup();
     await mount();
-    await openAddOnSheet(u, /^Collect money/);
-    await u.selectOptions(screen.getByLabelText("Member"), "m2");
+    await openAddOnSheet(u, /^Record money returned/);
+    await u.selectOptions(screen.getByLabelText("Member receiving money"), "m0");
     await u.type(screen.getByLabelText("Amount (BDT)"), "500");
-    await u.click(screen.getByLabelText("Use this payment to repay a loan"));
-    return u;
-  }
-  it("sends one bulk insert and updates both members and club cash", async () => {
-    const u = await fill();
     await u.click(screen.getByText("Save transaction"));
-    expect(store.batches).toHaveLength(1);
-    expect(store.batches[0]).toHaveLength(2);
-    const result = calculate(store.data!);
-    expect(result.funds).toBe(740000);
-    expect(result.members.m2.outstanding).toBe(0);
-    expect(result.members.m0.loans).toBe(150000);
     await screen.findByRole("heading", { name: "Entry created" });
-    await u.click(screen.getByLabelText("Close"));
-    await u.click(screen.getAllByText("Transactions", { exact: true })[0]);
-    await u.click(screen.getByText("Loan repaid from Fahim Rahman's payment"));
-    await u.click(screen.getByText("View linked entry"));
-    expect((screen.getByLabelText("Member") as HTMLSelectElement).value).toBe(
-      "m2",
-    );
-    expect(
-      (screen.getByLabelText("Notes (optional)") as HTMLTextAreaElement).value,
-    ).toBe("");
-  });
-  it("keeps the form on failure and reuses IDs when retrying", async () => {
-    const u = await fill();
-    store.insertError = true;
-    await u.click(screen.getByText("Save transaction"));
-    expect(await screen.findByText("Save failed")).toBeTruthy();
-    expect(store.data!.transactions).toHaveLength(demo.transactions.length);
-    expect(screen.getByRole("dialog")).toBeTruthy();
-    store.insertError = false;
-    await u.click(screen.getByText("Save transaction"));
-    expect(store.batches[1]).toEqual(store.batches[0]);
+    const result = calculate(store.data!);
+    expect(result.funds).toBe(calculate(demo).funds - 50000);
+    expect(result.members.m0.repaid).toBe(50000);
+    expect(result.members.m0.credit).toBe(calculate(demo).members.m0.credit);
   });
 });
 
@@ -560,7 +527,7 @@ it("opens the spreadsheet view over the same saved ledger", async () => {
     "Players",
     "Payments",
     "Expenses",
-    "Credit",
+    "Money returned",
     "Unrecorded",
   ])
     expect(screen.getByRole("tab", { name })).toBeTruthy();

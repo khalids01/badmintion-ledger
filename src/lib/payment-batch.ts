@@ -1,4 +1,4 @@
-import { calculate, minor } from "./accounting";
+import { minor } from "./accounting";
 import {
   paymentDeleteError,
   paymentPatch,
@@ -133,12 +133,10 @@ export function validatePaymentBatch(
         "A payment changed on another device. Reload and review your drafts before saving.",
       );
     if (change.after.member_id !== memberId) throw new Error("Choose a member");
+    if (change.action !== "delete" && change.after.type === "loan_received")
+      throw new Error("Loan accounting is disabled.");
   }
   const final = previewPayments(data, changes);
-  if (calculate(final).members[memberId].loans < 0)
-    throw new Error(
-      "This change would leave repayments greater than the member's loans",
-    );
   for (const change of changes.filter((c) => c.action !== "create")) {
     // Validate the final batch, with this row restored, against current linked repayments.
     const without = {
