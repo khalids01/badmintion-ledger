@@ -121,8 +121,9 @@ function App() {
     table: "members" | "transactions" | "dues" | "expense_categories",
     values: Record<string, unknown> | Record<string, unknown>[],
     id?: string,
+    expectedUpdatedAt?: string,
   ): Promise<boolean> {
-    const done = await workspace.save(table, values, id);
+    const done = await workspace.save(table, values, id, expectedUpdatedAt);
     if (done) {
       if (
         !id &&
@@ -349,6 +350,7 @@ function App() {
               setEdit({ kind: "transaction", type: "expense" })
             }
             onOpenAssignDues={() => setEdit({ kind: "dues" })}
+            onEditDue={(record) => setEdit({ kind: "dues", record })}
             onOpenAddMember={() => setEdit({ kind: "member" })}
             onOpenTx={openTx}
             onLogout={() => void logout()}
@@ -502,7 +504,7 @@ function App() {
                 ) {
                   return workspace.save("transactions", v);
                 }
-                return save("transactions", v, edit.record?.id);
+                return save("transactions", v, edit.record?.id, edit.record?.updated_at);
               }}
               onLinked={(record) =>
                 setEdit({ kind: "transaction", type: record.type, record })
@@ -519,10 +521,15 @@ function App() {
             />
           ) : edit.kind === "dues" ? (
             <DuesForm
-              members={workspace.activeMembers}
+              members={edit.record ? data.members : workspace.activeMembers}
+              record={edit.record}
               dues={data.dues}
               busy={workspace.busy}
-              onSave={assign}
+              onSave={async (rows) => {
+                if (edit.record) {
+                  if (await workspace.updateDue(edit.record, rows[0])) setEdit(null);
+                } else await assign(rows);
+              }}
             />
           ) : edit.kind === "category" ? (
             <CategoryForm
@@ -551,6 +558,7 @@ function App() {
                   ? undefined
                   : (tx) => workspace.archiveTransaction(tx, true)
               }
+              onRecordRepayment={readOnly ? undefined : (m) => setEdit({ kind: "transaction", type: "loan_repayment", memberId: m.id })}
               onRecordPayment={
                 readOnly ? undefined : (m) => openRecordPayment(m)
               }
@@ -587,7 +595,7 @@ function modalTitle(edit: NonNullable<Edit>): string {
     case "member":
       return edit.record ? t("Edit member") : t("Add a member");
     case "dues":
-      return t("Assign dues");
+      return t(edit.record ? "Edit fee" : "Assign dues");
     case "category":
       return t("Expense category");
     case "void":

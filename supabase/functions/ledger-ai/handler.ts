@@ -192,7 +192,7 @@ export function createHandler(env: Env, request: typeof fetch = fetch) {
       const [members, dues, transactions] = await Promise.all([
         readTable(
           "members",
-          "id,owner_id,name,is_me,is_active,notes,updated_at",
+          "id,owner_id,name,is_me,covers_unresolved,is_active,notes,updated_at",
         ),
         readTable("dues", "id,member_id,amount,voided_at"),
         readTable(

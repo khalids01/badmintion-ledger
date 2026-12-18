@@ -109,6 +109,7 @@ export type Database = {
           id: string;
           is_active: boolean;
           is_me: boolean;
+          covers_unresolved: boolean;
           name: string;
           notes: string | null;
           owner_id: string;
@@ -120,6 +121,7 @@ export type Database = {
           id?: string;
           is_active?: boolean;
           is_me?: boolean;
+          covers_unresolved?: boolean;
           name: string;
           notes?: string | null;
           owner_id: string;
@@ -131,6 +133,7 @@ export type Database = {
           id?: string;
           is_active?: boolean;
           is_me?: boolean;
+          covers_unresolved?: boolean;
           name?: string;
           notes?: string | null;
           owner_id?: string;
@@ -226,6 +229,7 @@ export type Database = {
       [_ in never]: never;
     };
     Functions: {
+      set_unresolved_member: { Args: { target_member?: string }; Returns: undefined };
       set_transaction_archive: {
         Args: {
           target_id: string;

@@ -1,3 +1,4 @@
+import { unresolvedMember } from "../../supabase/functions/_shared/accounting";
 import { t } from "../lib/i18n";
 import { LanguageControl } from "./language";
 import { ThemeControl } from "./theme";
@@ -67,6 +68,18 @@ export function SettingsPage({
                   <option key={m.id} value={m.id}>
                     {m.name}
                   </option>
+                ))}
+              </select>
+            </label>
+          )}
+          {!readOnly && (
+            <label>
+              {t("Add unresolved spending amount to")}
+              <select value={unresolvedMember(data)?.id || ""} disabled={busy}
+                onChange={(e) => void workspace.selectUnresolvedMember(e.target.value)}>
+                <option value="">{t("Not linked")}</option>
+                {data.members.map((m) => (
+                  <option value={m.id} key={m.id}>{m.name}</option>
                 ))}
               </select>
             </label>

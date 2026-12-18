@@ -7,6 +7,7 @@ export interface Member {
   phone: string | null;
   notes: string | null;
   is_me: boolean;
+  covers_unresolved?: boolean;
   is_active: boolean;
   created_at: string;
   updated_at: string;

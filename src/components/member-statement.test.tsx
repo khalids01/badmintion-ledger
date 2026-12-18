@@ -84,10 +84,7 @@ it("shows all five payments plus personal spending, excluding cancelled entries 
   expect(screen.getByText("Total paid").closest("div")?.textContent).toContain(
     "৳2,040",
   );
-  for (const amount of [500, 390, 100, 150, 700, 200])
-    expect(screen.getByLabelText("Individual payments").textContent).toContain(
-      `৳${amount}`,
-    );
+  expect(screen.getByLabelText("Contribution breakdown").textContent).toBe("৳2,040 + ৳0 = ৳2,040");
   expect(
     screen.getByText("Already repaid by club").closest("div")?.textContent,
   ).toContain("৳50");

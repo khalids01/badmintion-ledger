@@ -2,7 +2,7 @@ import { t } from "../lib/i18n";
 import { money, minor, day } from "../lib/accounting";
 import { Avatar, PanelTitle, Empty, MemberBadge } from "../components/ui-kit";
 import type { LedgerWorkspace } from "./use-ledger";
-import type { Member } from "../lib/types";
+import type { Due, Member } from "../lib/types";
 import { Search, ChevronRight, Plus } from "lucide-react";
 import { isTemporaryMember, memberPosition } from "../lib/presentation";
 
@@ -12,12 +12,14 @@ export function MembersPage({
   onOpenMember,
   onAddMember,
   onAssignDues,
+  onEditDue,
 }: {
   workspace: LedgerWorkspace;
   readOnly?: boolean;
   onOpenMember: (member: Member) => void;
   onAddMember?: () => void;
   onAssignDues?: () => void;
+  onEditDue?: (due: Due) => void;
 }) {
   const {
     data,
@@ -129,6 +131,7 @@ export function MembersPage({
                   </small>
                 </span>
                 <strong>{money(minor(d.amount))}</strong>
+                {!readOnly && onEditDue && <button className="button secondary" onClick={() => onEditDue(d)}>{t("Edit fee")}</button>}
               </div>
             ))}
         </section>

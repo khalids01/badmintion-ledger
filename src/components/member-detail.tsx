@@ -14,6 +14,7 @@ export function MemberDetail({
   index = 0,
   onTransaction,
   onRecordPayment,
+  onRecordRepayment,
   onEditMember,
   onSavePayment,
   onRestorePayment,
@@ -23,6 +24,7 @@ export function MemberDetail({
   member: Member;
   index?: number;
   onTransaction?: (tx: Transaction) => void;
+  onRecordRepayment?: (member: Member) => void;
   onRecordPayment?: (member: Member) => void;
   onEditMember?: (member: Member) => void;
   onSavePayment?: SavePaymentBatch;
@@ -99,6 +101,11 @@ export function MemberDetail({
               amount: money(balance.loans),
             })}
           </span>
+          {onRecordRepayment && (
+            <button className="button secondary" disabled={busy} onClick={() => onRecordRepayment(member)}>
+              {t("Record repayment")}
+            </button>
+          )}
         </div>
       )}
     </div>

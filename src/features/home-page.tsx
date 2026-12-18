@@ -78,7 +78,7 @@ export function HomePage({
                 )}
               </p>
             )}
-            {!readOnly && my.is_me && (
+            {!readOnly && position.isCollector && (
               <div className="notebook-line">
                 <span>{t("My money used")}</span>
                 <strong>{money(position.collectorMoneyUsed)}</strong>
@@ -102,7 +102,7 @@ export function HomePage({
                 <span>{t("My money still in the club")}</span>
                 <strong>{money(position.netWithUnrecorded)}</strong>
               </div>
-              {!readOnly && my.is_me && (
+              {!readOnly && position.isCollector && (
                 <>
                   <div className="notebook-line">
                     <span>{t("Cash expenses")}</span>

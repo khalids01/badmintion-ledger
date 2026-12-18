@@ -5,7 +5,7 @@ import { MembersPage } from "./members-page";
 import { TransactionsPage } from "./transactions-page";
 import { ReportsPage } from "./reports-page";
 import { SettingsPage } from "./settings-page";
-import type { Member, Transaction, Category } from "../lib/types";
+import type { Member, Transaction, Category, Due } from "../lib/types";
 import type { Session } from "@supabase/supabase-js";
 
 export function WorkspaceView({
@@ -18,6 +18,7 @@ export function WorkspaceView({
   onRecordPayment,
   onOpenAddExpense,
   onOpenAssignDues,
+  onEditDue,
   onOpenAddMember,
   onOpenTx,
   onLogout,
@@ -36,6 +37,7 @@ export function WorkspaceView({
   onRecordPayment: () => void;
   onOpenAddExpense: () => void;
   onOpenAssignDues: () => void;
+  onEditDue: (due: Due) => void;
   onOpenAddMember: () => void;
   onOpenTx: (tx: Transaction) => void;
   onLogout: () => void;
@@ -70,6 +72,7 @@ export function WorkspaceView({
           onOpenMember={onOpenMember}
           onAddMember={readOnly ? undefined : onOpenAddMember}
           onAssignDues={readOnly ? undefined : onOpenAssignDues}
+          onEditDue={readOnly ? undefined : onEditDue}
         />
       );
     case "Transactions":

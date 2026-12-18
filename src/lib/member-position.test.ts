@@ -48,3 +48,17 @@ it("includes only the designated collector's unrecorded funding in their display
   expect(collector.recordedTotal).toBe(100000);expect(collector.unrecorded).toBe(100000);expect(collector.totalWithUnrecorded).toBe(200000);
   expect(other.totalWithUnrecorded).toBe(300000);expect(other.unrecorded).toBe(0);expect(collector.loan).toBe(0);
 });
+
+it("attributes the spending gap to the configured player and excludes already funded purchases and repayments", () => {
+  const payment = demo.transactions.find(tx => tx.type === "contribution")!;
+  const expense = demo.transactions.find(tx => tx.type === "expense" && tx.funding_source === "group_funds")!;
+  const data = { ...demo, members: demo.members.map(m => ({ ...m, covers_unresolved: m.id === "m1" })), transactions: [
+    { ...payment, member_id: "m1", amount: 1000 },
+    { ...payment, id: "other", member_id: "m0", amount: 3000 },
+    { ...expense, amount: 5000 },
+    { ...expense, id: "personal", amount: 200, funding_source: "member_personal" as const, paid_by_member_id: "m0", personal_settlement: "loan" as const },
+    { ...payment, id: "repayment", type: "loan_repayment" as const, amount: 100 },
+  ] };
+  expect(memberPosition(data, "m0").unrecorded).toBe(0);
+  expect(memberPosition(data, "m1").totalWithUnrecorded).toBe(200000);
+});

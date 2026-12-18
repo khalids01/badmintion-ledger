@@ -25,61 +25,15 @@ export function MemberStatement({
   const fees = data.dues.filter(
     (d) => d.member_id === member.id && !d.voided_at,
   );
-  const transactions = data.transactions
-    .filter(
-      (tx) =>
-        !tx.voided_at &&
-        (tx.member_id === member.id || tx.paid_by_member_id === member.id),
-    )
-    .sort(
-      (a, b) =>
-        Date.parse(b.transaction_date) - Date.parse(a.transaction_date) ||
-        Date.parse(b.created_at) - Date.parse(a.created_at),
-    );
-  const payments = transactions.filter(
-    (tx) =>
-      tx.type === "contribution" ||
-      tx.type === "loan_received" ||
-      (tx.type === "expense" &&
-        tx.funding_source === "member_personal" &&
-        tx.paid_by_member_id === member.id),
-  );
   return (
     <div className="member-statement">
       <div className="statement-total">
         <span>{t("Total paid")}</span>
         <strong>{money(position.totalWithUnrecorded)}</strong>
-        <small>
-          {t(
-            position.unrecorded
-              ? "Recorded + unrecorded"
-              : "Cash given + spent personally",
-          )}
-        </small>
-        {position.unrecorded > 0 && (
-          <small>
-            {money(position.recordedTotal)} + {money(position.unrecorded)}
-          </small>
-        )}
-        {payments.length > 0 && (
-          <div
-            className="payment-equation"
-            aria-label={t("Individual payments")}
-          >
-            {payments.map((tx, i) => (
-              <span key={tx.id}>
-                {i > 0 && <b> + </b>}
-                {money(minor(tx.amount))}
-              </span>
-            ))}
-            {position.unrecorded > 0 && (
-              <span>
-                {" "}
-                + {money(position.unrecorded)} ({t("Unrecorded")})
-              </span>
-            )}
-          </div>
-        )}
+        <small>{t("Manually recorded + unresolved spending")}</small>
+        <div className="payment-equation" aria-label={t("Contribution breakdown")}>
+          {money(position.recordedTotal)} + {money(position.unrecorded)} = {money(position.totalWithUnrecorded)}
+        </div>
       </div>
       <div className="statement-split">
         <div>

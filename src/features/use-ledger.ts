@@ -14,13 +14,13 @@ import {
 import { cashMovement, memberCashPaid } from "../lib/presentation";
 import { getLanguage } from "../lib/i18n";
 import { empty } from "../lib/ledger-defaults";
-import type { Ledger, Member, Kind, Transaction, Category } from "../lib/types";
+import type { Ledger, Member, Kind, Transaction, Category, Due } from "../lib/types";
 import {
   paymentBatchPayload,
   validatePaymentBatch,
   type PaymentChange,
 } from "../lib/payment-batch";
-import type { TablesInsert } from "../lib/database.types";
+import type { TablesInsert, TablesUpdate } from "../lib/database.types";
 
 export type Page =
   "Home" | "Members" | "Transactions" | "Reports" | "Settings" | "Tables";
@@ -42,7 +42,7 @@ export type Edit =
       memberId?: string;
     }
   | { kind: "member"; record?: Member }
-  | { kind: "dues" }
+  | { kind: "dues"; record?: Due }
   | { kind: "category"; record?: Category }
   | { kind: "details"; member: Member }
   | { kind: "cash" }
@@ -259,6 +259,7 @@ export function useLedger(
     table: keyof Ledger,
     values: Record<string, unknown> | Record<string, unknown>[],
     id?: string,
+    expectedUpdatedAt?: string,
   ): Promise<boolean> {
     if (busy) return false;
     setBusy(true);
@@ -267,6 +268,16 @@ export function useLedger(
         throw new Error(
           "You are offline. Reconnect and try again. Your form is preserved.",
         );
+      if (table === "transactions" && id && expectedUpdatedAt && !Array.isArray(values)) {
+        const { data: updated, error } = await supabase!.from("transactions")
+          .update(values as TablesUpdate<"transactions">)
+          .eq("id", id).eq("updated_at", expectedUpdatedAt).is("voided_at", null).select("id");
+        if (error) throw error;
+        if (!updated.length) throw new Error("This payment changed on another device. Refresh and try again.");
+        await client.invalidateQueries({ queryKey: ["ledger"] });
+        setToast("Saved successfully");
+        return true;
+      }
       const result = Array.isArray(values)
         ? await supabase!.from("transactions").insert(
             values.map((row) => ({
@@ -420,6 +431,43 @@ export function useLedger(
     }
   }
 
+  async function selectUnresolvedMember(id: string) {
+    if (busy || !isAdmin) return;
+    setBusy(true);
+    try {
+      if (!online) throw new Error("You are offline. Reconnect and try again.");
+      const result = await supabase!.rpc("set_unresolved_member", id ? { target_member: id } : {});
+      if (result.error) throw result.error;
+      await client.invalidateQueries({ queryKey: ["ledger"] });
+      setToast("Saved successfully");
+    } catch (e) {
+      notify(e);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function updateDue(record: Due, values: Record<string, unknown>) {
+    if (busy || !isAdmin) return false;
+    setBusy(true);
+    try {
+      if (!online) throw new Error("You are offline. Reconnect and try again.");
+      const { data: updated, error } = await supabase!.from("dues")
+        .update(values as TablesUpdate<"dues">).eq("id", record.id).eq("updated_at", record.updated_at)
+        .is("voided_at", null).select("id");
+      if (error) throw error;
+      if (!updated.length) throw new Error("This fee changed on another device. Refresh and try again.");
+      await client.invalidateQueries({ queryKey: ["ledger"] });
+      setToast("Saved successfully");
+      return true;
+    } catch (e) {
+      notify(e);
+      return false;
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function assign(rows: Record<string, unknown>[]) {
     if (!rows.length) return true;
     setBusy(true);
@@ -538,7 +586,9 @@ export function useLedger(
     archiveTransaction,
     canEdit: isAdmin,
     assign,
+    updateDue,
     selectMyMember,
+    selectUnresolvedMember,
     go,
     exportCsv,
     exportMemberCsv,

@@ -124,7 +124,8 @@ it("previews a new weekly period before assigning fees", async () => {
       onSave={save}
     />,
   );
-  await u.click(screen.getByRole("button", { name: "Weekly fee · ৳100" }));
+  await u.click(screen.getByLabelText("Select all players"));
+  await u.type(screen.getByLabelText("Default amount (BDT)"), "100");
   expect((screen.getByLabelText("Title") as HTMLInputElement).value).toBe(
     "Weekly fee — Week 2",
   );
@@ -317,35 +318,26 @@ describe("repayment from a recorded payment", () => {
     ).toBeTruthy();
   });
 });
-it("leaves temporary players out of default fee assignments and entry presets", async () => {
-  const u = userEvent.setup(),
-    save = vi.fn();
-  const members = demo.members.map((m, i) =>
-    i === 0 ? { ...m, notes: withTemporaryMark("Guest") } : m,
-  );
+it("assigns fees only to explicitly selected players", async () => {
+  const u = userEvent.setup(), save = vi.fn();
+  const members = demo.members.map((m, i) => i === 0 ? { ...m, notes: withTemporaryMark("Guest") } : m);
   render(<DuesForm members={members} busy={false} onSave={save} />);
-  expect(
-    (
-      screen.getByRole("checkbox", {
-        name: new RegExp(members[0].name),
-      }) as HTMLInputElement
-    ).checked,
-  ).toBe(false);
-  await u.click(
-    screen.getByRole("checkbox", { name: new RegExp(members[0].name) }),
-  );
-  await u.click(screen.getByText("Entry fee · ৳500"));
-  expect(
-    (
-      screen.getByRole("checkbox", {
-        name: new RegExp(members[0].name),
-      }) as HTMLInputElement
-    ).checked,
-  ).toBe(false);
-  await u.click(screen.getByText("Assign dues to 5 members"));
-  expect(
-    save.mock.calls[0][0].some(
-      (row: { member_id: string }) => row.member_id === members[0].id,
-    ),
-  ).toBe(false);
+  await u.click(screen.getByRole("checkbox", { name: new RegExp(members[0].name) }));
+  await u.type(screen.getByLabelText("Default amount (BDT)"), "500");
+  await u.click(screen.getByText("Assign dues to 1 members"));
+  expect(save.mock.calls[0][0]).toEqual([expect.objectContaining({ member_id: members[0].id, amount: "500" })]);
+});
+
+it("corrects an existing fee for the original player", async () => {
+  const u = userEvent.setup(), save = vi.fn();
+  const record = demo.dues[0];
+  render(<DuesForm members={demo.members} dues={demo.dues} record={record} busy={false} onSave={save} />);
+  await u.clear(screen.getByLabelText("Default amount (BDT)"));
+  await u.type(screen.getByLabelText("Default amount (BDT)"), "800");
+  await u.click(screen.getByRole("button", { name: "Save fee correction" }));
+  expect(save).toHaveBeenCalledWith([expect.objectContaining({
+    member_id: record.member_id,
+    amount: "800",
+    title: record.title,
+  })]);
 });

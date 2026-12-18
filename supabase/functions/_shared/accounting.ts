@@ -93,6 +93,10 @@ export function calculate(data: Ledger) {
 
 // The designated collector covers missing club cash, per the club's bookkeeping convention.
 // Including the shortfall in their money provided does not create fee credit or a loan record.
+export function unresolvedMember(data: Ledger) {
+  return data.members.find((m) => m.covers_unresolved ?? m.is_me);
+}
+
 export function fundingPosition(
   data: Ledger,
   memberId: string,
@@ -101,7 +105,7 @@ export function fundingPosition(
   const totals = calculate(data),
     b = totals.members[memberId];
   const isCollector =
-    collector ?? data.members.find((m) => m.id === memberId)?.is_me ?? false;
+    collector ?? (unresolvedMember(data)?.id === memberId);
   let cashIn = 0,
     cashExpenses = 0,
     repayments = 0,
@@ -118,7 +122,7 @@ export function fundingPosition(
     if (tx.type === "loan_repayment") repayments += amount;
   }
   const recordedTotal = cashPaid + b.purchases;
-  const unrecorded = isCollector ? Math.max(0, -totals.funds) : 0;
+  const unrecorded = isCollector ? Math.max(0, cashExpenses - cashIn) : 0;
   return {
     cashPaid,
     personalSpent: b.purchases,

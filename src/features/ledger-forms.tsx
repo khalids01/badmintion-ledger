@@ -880,11 +880,13 @@ export function MemberForm({
 export function DuesForm({
   members,
   dues = [],
+  record,
   busy,
   onSave,
 }: {
   members: Member[];
   dues?: Due[];
+  record?: Due;
   busy: boolean;
   onSave: (v: Record<string, unknown>[]) => void;
 }) {
@@ -900,14 +902,12 @@ export function DuesForm({
       weeklyTitles.length,
       ...weeklyTitles.map((t) => Number(t.match(/week\s+(\d+)/i)?.[1] || 0)),
     ) + 1;
-  const regularIds = members
-    .filter((m) => !isTemporaryMember(m))
-    .map((m) => m.id);
-  const [selected, setSelected] = useState<string[]>(regularIds),
-    [amount, setAmount] = useState(""),
+  const allIds = members.map((m) => m.id);
+  const [selected, setSelected] = useState<string[]>(record ? [record.member_id] : []),
+    [amount, setAmount] = useState(record ? String(record.amount) : ""),
     [custom, setCustom] = useState<Record<string, string>>({}),
-    [title, setTitle] = useState(`Weekly fee — Week ${nextWeek}`),
-    [date, setDate] = useState(today()),
+    [title, setTitle] = useState(record?.title || `Weekly fee — Week ${nextWeek}`),
+    [date, setDate] = useState(record ? record.due_date || "" : today()),
     [error, setError] = useState("");
   return (
     <form
@@ -937,31 +937,6 @@ export function DuesForm({
       <p className="form-intro">
         {t("Assign fees for a period. Record payments separately.")}
       </p>
-      <div className="fee-presets">
-        <button
-          type="button"
-          className="button secondary"
-          onClick={() => {
-            setTitle("Entry fee");
-            setAmount("500");
-            setSelected((current) =>
-              current.filter((id) => regularIds.includes(id)),
-            );
-          }}
-        >
-          {t("Entry fee · ৳500")}
-        </button>
-        <button
-          type="button"
-          className="button secondary"
-          onClick={() => {
-            setTitle(`Weekly fee — Week ${nextWeek}`);
-            setAmount("100");
-          }}
-        >
-          {t("Weekly fee · ৳100")}
-        </button>
-      </div>
       <label>
         {t("Title")}
         <input
@@ -990,33 +965,27 @@ export function DuesForm({
           />
         </label>
       </div>
-      <label className="checkbox">
+      {!record && <label className="checkbox">
         <input
           type="checkbox"
           checked={
-            regularIds.length > 0 &&
-            regularIds.every((id) => selected.includes(id))
+            allIds.length > 0 &&
+            allIds.every((id) => selected.includes(id))
           }
           onChange={(e) =>
-            setSelected(
-              e.target.checked
-                ? [
-                    ...selected.filter((id) => !regularIds.includes(id)),
-                    ...regularIds,
-                  ]
-                : selected.filter((id) => !regularIds.includes(id)),
-            )
+            setSelected(e.target.checked ? allIds : [])
           }
         />
-        {t("Select all regular members")}
-      </label>
+        {t("Select all players")}
+      </label>}
       <div className="dues-selection">
-        {members.map((m) => (
+        {members.filter((m) => !record || m.id === record.member_id).map((m) => (
           <div key={m.id}>
             <label className="checkbox">
               <input
                 type="checkbox"
                 checked={selected.includes(m.id)}
+                disabled={!!record}
                 onChange={(e) =>
                   setSelected((p) =>
                     e.target.checked
@@ -1045,7 +1014,7 @@ export function DuesForm({
         ))}
       </div>
       <div className="live-preview">
-        <strong>{t("Review new charges")}</strong>
+        <strong>{t(record ? "Review fee correction" : "Review new charges")}</strong>
         <p>
           {title} · {selected.length} {t("selected members")}
         </p>
@@ -1065,16 +1034,14 @@ export function DuesForm({
           );
         })}
         <p>
-          {t(
-            "Assigning twice adds the fees twice. Check the period before saving.",
-          )}
+          {t(record ? "Correcting a fee recalculates the outstanding balance. Existing payments are preserved." : "Assigning twice adds the fees twice. Check the period before saving.")}
         </p>
       </div>
       {error && <em>{t(error)}</em>}
       <button className="button primary" disabled={busy || !members.length}>
         {busy
           ? t("Assigning…")
-          : t("Assign dues to {count} members", { count: selected.length })}
+          : record ? t("Save fee correction") : t("Assign dues to {count} members", { count: selected.length })}
       </button>
     </form>
   );

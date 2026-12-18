@@ -208,7 +208,6 @@ describe("ledger workflows", () => {
     await mount();
     await openAddOnSheet(u, /^Assign dues/);
     await u.type(screen.getByLabelText("Default amount (BDT)"), "500");
-    await u.click(screen.getByLabelText("Select all regular members"));
     await u.click(screen.getByLabelText("Fahim Rahman"));
     await u.type(
       screen.getByLabelText("Custom amount for Fahim Rahman"),
