@@ -1,8 +1,8 @@
 import { getLanguage } from "./i18n";
 export { minor, calculate } from "../../supabase/functions/_shared/accounting";
 export const money = (cents: number) =>
-  "৳" +
-  (cents / 100).toLocaleString("en-BD", {
+  (cents < 0 ? "−" : "") + "৳" +
+  (Math.abs(cents) / 100).toLocaleString(getLanguage() === "bn" ? "bn-BD" : "en-BD", {
     minimumFractionDigits: cents % 100 ? 2 : 0,
     maximumFractionDigits: 2,
   });

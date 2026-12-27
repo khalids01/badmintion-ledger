@@ -1,189 +1,75 @@
-import { SelectField } from "../components/ui/select";
 import { t } from "../lib/i18n";
-import { money } from "../lib/accounting";
-import { memberPosition } from "../lib/presentation";
-import { Avatar } from "../components/ui-kit";
+import { money, minor } from "../lib/accounting";
+import { transactionLabel } from "../lib/presentation";
 import type { LedgerWorkspace } from "./use-ledger";
-import { Plus, ChevronRight } from "lucide-react";
+import type { Member, Transaction } from "../lib/types";
 
-export function HomePage({
-  workspace,
-  readOnly,
-  onOpenCash,
-  onOpenMember,
-  onRecordPayment,
-  onOpenAddExpense,
-}: {
+export function HomePage({ workspace, readOnly, onOpenCash, onOpenMember, onRecordPayment, onOpenAddExpense, onOpenTx, onSplitCost }: {
   workspace: LedgerWorkspace;
   readOnly?: boolean;
   onOpenCash: () => void;
-  onOpenMember: (member: import("../lib/types").Member) => void;
+  onOpenMember: (member: Member) => void;
   onRecordPayment: () => void;
   onOpenAddExpense: () => void;
-  onOpenTx: (tx: import("../lib/types").Transaction) => void;
+  onOpenTx: (tx: Transaction) => void;
+  onSplitCost: () => void;
 }) {
-  const { data, totals, my } = workspace;
-  const position = my ? memberPosition(data, my.id) : null;
+  const { data, totals, recent } = workspace;
+  const outstanding = data.members.filter((member) => {
+    const balance = totals.members[member.id];
+    return balance.outstanding > 0 || balance.loans > 0;
+  });
   return (
-    <div className="notebook-home">
-      <section className="panel notebook-section">
-        <div className="notebook-heading">
-          <h3>{t("My money")}</h3>
-          <label className="profile-choice">
-            <span className="sr-only">{t("Choose your member profile")}</span>
-            <SelectField
-              label={t("Choose your member profile")}
-              value={my?.id || ""}
-              onValueChange={workspace.setPersonalMember}
-              options={[
-                { value: "", label: t("Choose your member profile") },
-                ...data.members.map((m) => ({ value: m.id, label: m.name })),
-              ]}
-            />
-          </label>
-        </div>
-        {my && position ? (
-          <>
-            <button className="notebook-total" onClick={() => onOpenMember(my)}>
-              <span>{t("Total paid so far")}</span>
-              <strong>{money(position.totalWithUnrecorded)}</strong>
-              <ChevronRight size={18} />
-            </button>
-            <div className="notebook-line">
-              <span>{t("Counts toward my fees")}</span>
-              <strong>{money(position.feePaid)}</strong>
-            </div>
-            <button className="notebook-line" onClick={() => onOpenMember(my)}>
-              <span>{t("I still need to pay")}</span>
-              <strong>{money(position.due)}</strong>
-            </button>
-            {(position.isCollector || position.unrecorded > 0) && (
-              <div className="notebook-line">
-                <span>{t("Recorded + unresolved spending")}</span>
-                <strong>
-                  {money(position.recordedTotal)} + {money(position.unrecorded)} = {money(position.totalWithUnrecorded)}
-                </strong>
-              </div>
-            )}
-            {position.unrecorded > 0 && (
-              <p className="notebook-note">
-                {t(
-                  "Includes the spending gap attributed to the selected player.",
-                )}
-              </p>
-            )}
-            {position.repaid > 0 && (
-              <div className="notebook-line">
-                <span>{t("Money returned by club")}</span>
-                <strong>{money(position.repaid)}</strong>
-              </div>
-            )}
-            {(position.isCollector || position.repaid > 0) && (
-              <div className="notebook-line">
-                <span>{t("Net contribution")}</span>
-                <strong>{money(position.netWithUnrecorded)}</strong>
-              </div>
-            )}
-            <details className="notebook-details">
-              <summary>{t("How my money adds up")}</summary>
-              <div className="notebook-line">
-                <span>{t("Cash given")}</span>
-                <strong>{money(position.cashPaid)}</strong>
-              </div>
-              <div className="notebook-line">
-                <span>{t("Spent personally")}</span>
-                <strong>{money(position.personalSpent)}</strong>
-              </div>
-              {!readOnly && position.isCollector && (
-                <>
-                  <div className="notebook-line">
-                    <span>{t("Cash expenses")}</span>
-                    <strong>{money(position.cashExpenses)}</strong>
-                  </div>
-                  <div className="notebook-line">
-                    <span>{t("Cash from everyone else")}</span>
-                    <strong>{money(position.otherCash)}</strong>
-                  </div>
-                  <div className="notebook-line">
-                    <span>{t("Cash left")}</span>
-                    <strong>{money(position.cashRemaining)}</strong>
-                  </div>
-                  <div className="notebook-line">
-                    <span>{t("Returned to other members")}</span>
-                    <strong>{money(position.repaidOthers)}</strong>
-                  </div>
-                  <p className="notebook-note">
-                    {t(
-                      "Cash left and repayments are included. Other members’ personal purchases are separate from cash expenses.",
-                    )}
-                  </p>
-                </>
-              )}
-            </details>
-          </>
-        ) : (
-          <p className="notebook-note">
-            {t(
-              "Choose your name to see your payments and dues. This choice is saved for your account on this device.",
-            )}
-          </p>
-        )}
-      </section>
+    <div className="sports-home">
+      <button className="sports-balance" onClick={onOpenCash}>
+        <span>{t("Money the club has")}</span>
+        <strong>{money(totals.funds)}</strong>
+      </button>
       {!readOnly && (
         <div className="notebook-actions">
-          <button className="button primary" onClick={onRecordPayment}>
-            <Plus size={18} />
-            {t("Collect money")}
-          </button>
-          <button className="button secondary" onClick={onOpenAddExpense}>
-            <Plus size={18} />
-            {t("Add expense")}
-          </button>
+          <button className="button primary" onClick={onRecordPayment}>{t("Money in")}</button>
+          <button className="button secondary" onClick={onOpenAddExpense}>{t("Money out")}</button>
         </div>
       )}
-      <section className="panel notebook-section">
-        <div className="notebook-heading">
-          <h3>{t("Who paid how much")}</h3>
-        </div>
-        <div className="notebook-members-head">
-          <span>{t("Members")}</span>
-          <span>{t("Total paid")}</span>
-          <span>{t("Still due")}</span>
-        </div>
-        {data.members.map((member, i) => {
-          const p = memberPosition(data, member.id);
-          return (
-            <button
-              className="notebook-member"
-              key={member.id}
-              onClick={() => onOpenMember(member)}
-            >
-              <span className="notebook-name">
-                <Avatar name={member.name} index={i} size="sm" />
-                <span>
-                  {member.name}
-                  {member.id === my?.id ? ` (${t("You")})` : ""}
-                </span>
-              </span>
-              <strong>{money(p.totalWithUnrecorded)}</strong>
-              <span>{money(p.due)}</span>
-            </button>
-          );
-        })}
-        {!data.members.length && (
-          <p className="notebook-note">{t("No members yet")}</p>
-        )}
+      {outstanding.length > 0 && (
+        <section className="panel sports-outstanding" aria-label={t("Outstanding balances")}>
+          {outstanding.map((member) => {
+            const balance = totals.members[member.id];
+            return <div key={member.id}>
+              {balance.outstanding > 0 && (
+                <button className="notebook-line" onClick={() => onOpenMember(member)}>
+                  <span>{t("{name} owes the club", { name: member.name })}</span>
+                  <strong>{money(balance.outstanding)}</strong>
+                </button>
+              )}
+              {balance.loans > 0 && (
+                <button className="notebook-line" onClick={() => onOpenMember(member)}>
+                  <span>{t("Club owes {name}", { name: member.name })}</span>
+                  <strong>{money(balance.loans)}</strong>
+                </button>
+              )}
+            </div>;
+          })}
+        </section>
+      )}
+      <section className="sports-activity">
+        <h2>{t("Recent activity")}</h2>
+        {recent.length ? (
+          <div className="panel notebook-section">
+            {recent.map((tx) => {
+              const name = data.members.find((member) => member.id === (tx.member_id || tx.paid_by_member_id))?.name;
+              const description = tx.description || transactionLabel(tx);
+              const label = name ? `${name} · ${description}` : t(description);
+              return (
+                <button className="notebook-line" key={tx.id} onClick={() => onOpenTx(tx)}>
+                  <span>{label}</span><strong>{money(minor(tx.amount))}</strong>
+                </button>
+              );
+            })}
+          </div>
+        ) : <p>{t("No money recorded yet.")}</p>}
       </section>
-      <section className="panel notebook-section">
-        <button className="notebook-line" onClick={onOpenCash}>
-          <span>{t("Cash in hand")}</span>
-          <strong>{money(totals.funds)}</strong>
-        </button>
-        <div className="notebook-line">
-          <span>{t("Total spent")}</span>
-          <strong>{money(totals.expenses)}</strong>
-        </div>
-      </section>
+      {!readOnly && <button className="button secondary" onClick={onSplitCost}>{t("Split a cost")}</button>}
     </div>
   );
 }

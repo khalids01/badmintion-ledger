@@ -1,6 +1,6 @@
 {
   "$schema": "../node_modules/@tauri-apps/cli/config.schema.json",
-  "productName": "Badminton Ledger",
+  "productName": "Sports Club Ledger",
   "version": "1.12.1",
   "identifier": "com.badmintonledger.desktop",
   "build": {
@@ -12,7 +12,7 @@
   "app": {
     "windows": [
       {
-        "title": "Badminton Ledger",
+        "title": "Sports Club Ledger",
         "width": 1360,
         "height": 900,
         "resizable": true,
@@ -22,7 +22,7 @@
       }
     ],
     "security": {
-      "csp": "default-src 'self'; connect-src 'self' https://api.github.com https://wjrlgcvyefbewkkwnvlv.supabase.co wss://wjrlgcvyefbewkkwnvlv.supabase.co ipc: http://ipc.localhost; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob:; script-src 'self'; object-src 'none'; base-uri 'self'"
+      "csp": "default-src 'self'; connect-src 'self' https://api.github.com https://sgp.cloud.appwrite.io ipc: http://ipc.localhost; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob:; script-src 'self'; object-src 'none'; base-uri 'self'"
     }
   },
   "bundle": {

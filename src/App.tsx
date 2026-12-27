@@ -1,8 +1,9 @@
 import { useEffect, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import type { Session } from "@supabase/supabase-js";
-import { loadAccess, AccessScreen } from "./features/club";
-import { Auth } from "./features/auth";
+import { account, currentSession, listClubs, type Club, type Session } from "./lib/appwrite";
+import { AppwriteAuth } from "./features/appwrite-auth";
+import { Onboarding } from "./features/onboarding";
+import { QuickEntryForm, SplitCostForm } from "./features/quick-entry";
 import {
   AppShellNav,
   DesktopAddButton,
@@ -13,11 +14,10 @@ import { WorkspaceView } from "./features/workspace";
 import { useLedger, type Edit } from "./features/use-ledger";
 import { useLanguage } from "./features/language";
 import { t } from "./lib/i18n";
-import { money, day, today } from "./lib/accounting";
+import { money } from "./lib/accounting";
 import { labels } from "./lib/labels";
 import { categoryNames } from "./lib/ledger-defaults";
 import { Modal } from "./components/ui/dialog";
-import { AiChat } from "./components/ai-chat";
 import { MemberExport } from "./components/member-export";
 import { AddSheet } from "./components/add-sheet";
 import { MemberDetail } from "./components/member-detail";
@@ -29,9 +29,8 @@ import {
   CategoryForm,
   VoidForm,
 } from "./features/ledger-forms";
-import { supabase } from "./lib/supabase";
 import type { Member, Transaction } from "./lib/types";
-import { X, Activity, ShieldCheck, Plus } from "lucide-react";
+import { X, Activity } from "lucide-react";
 
 const pageTitles: Record<Page, string> = {
   Home: "Home",
@@ -44,78 +43,83 @@ const pageTitles: Record<Page, string> = {
 
 function App() {
   useLanguage();
-  const [utility, setUtility] = useState<"ai" | "export" | null>(null);
-  const [session, setSession] = useState<Session | null>(null),
-    [authReady, setAuthReady] = useState(!supabase),
-    [recovering, setRecovering] = useState(
-      window.location.hash.includes("type=recovery"),
-    ),
-    [edit, setEdit] = useState<Edit>(null),
-    [authError, setAuthError] = useState(""),
-    [online, setOnline] = useState(navigator.onLine);
   const client = useQueryClient();
-
-  useEffect(() => {
-    if (!supabase) return;
-    supabase.auth.getSession().then(({ data, error }) => {
-      if (error) setAuthError(error.message);
-      setSession(data.session);
-      setAuthReady(true);
-    });
-    const { data } = supabase.auth.onAuthStateChange((event, value) => {
-      if (event === "PASSWORD_RECOVERY") setRecovering(true);
-      setSession(value);
-    });
-    return () => data.subscription.unsubscribe();
-  }, []);
-  useEffect(() => {
-    const on = () => setOnline(navigator.onLine);
-    window.addEventListener("online", on);
-    window.addEventListener("offline", on);
-    return () => {
-      window.removeEventListener("online", on);
-      window.removeEventListener("offline", on);
-    };
-  }, []);
-
-  const access = useQuery({
-    queryKey: ["account-access", session?.user.id],
-    enabled: !!session,
-    queryFn: loadAccess,
-    refetchInterval: 10000,
-    refetchIntervalInBackground: true,
-    refetchOnWindowFocus: "always",
-    staleTime: 0,
-    retry: 1,
+  const session = useQuery({ queryKey: ["appwrite-session"], queryFn: currentSession, retry: false });
+  const user = session.data?.user;
+  const clubs = useQuery({
+    queryKey: ["clubs", user?.id],
+    queryFn: () => listClubs(user!.id),
+    enabled: !!user,
   });
-
-  useEffect(() => {
-    if (access.data?.status !== "active" || access.isError) {
-      void client
-        .cancelQueries({ queryKey: ["ledger"] })
-        .then(() => client.removeQueries({ queryKey: ["ledger"] }));
-      setEdit(null);
-    }
-  }, [access.data?.status, access.isError, client]);
+  const [selected, setSelected] = useState("");
+  const [adding, setAdding] = useState(false);
+  const [error, setError] = useState("");
+  const club = clubs.data?.find((entry) => entry.id === selected) || clubs.data?.[0];
 
   async function logout() {
-    await supabase!.auth.signOut({ scope: "local" });
-    client.clear();
-    setSession(null);
+    try {
+      await account.deleteSession({ sessionId: "current" });
+      setSelected("");
+      setAdding(false);
+      client.clear();
+      client.setQueryData(["appwrite-session"], null);
+    } catch (problem) {
+      setError(problem instanceof Error ? problem.message : "Could not sign out.");
+    }
   }
 
-  const active =
-    !!session && access.data?.status === "active" && !access.isError;
-  const workspace = useLedger(session, active, access.data?.is_admin === true);
-  const { data, totals, cash } = workspace;
-  const readOnly = !!access.data && !access.data.is_admin;
-  const { toast, setToast } = workspace;
-  useEffect(() => {
-    if (authError) {
-      setToast(authError);
-      setAuthError("");
-    }
-  }, [authError, setToast]);
+  if (session.isError || (user && clubs.isError)) return (
+    <div className="auth-page"><section className="auth-card">
+      <p role="alert">{t("Could not open your ledger. Check your connection and try again.")}</p>
+      <button className="button primary" onClick={() => void (session.isError ? session.refetch() : clubs.refetch())}>{t("Retry")}</button>
+      {user && <button className="button secondary" onClick={() => void logout()}>{t("Sign out")}</button>}
+      {error && <p role="alert">{t(error)}</p>}
+    </section></div>
+  );
+  if (session.isPending || (user && clubs.isPending))
+    return <div className="loading">{t("Opening your ledger…")}</div>;
+  if (!session.data) return <AppwriteAuth onSignIn={(value) => client.setQueryData(["appwrite-session"], value)} />;
+  if (!club || adding) return (
+    <>
+      <Onboarding
+        userId={session.data.user.id}
+        onCreated={(created) => {
+          client.setQueryData<Club[]>(["clubs", user?.id], (entries = []) => [...entries, created]);
+          setSelected(created.id);
+          setAdding(false);
+        }}
+        onBack={club ? () => setAdding(false) : undefined}
+        onLogout={logout}
+      />
+      {error && <p className="toast" role="alert">{t(error)}</p>}
+    </>
+  );
+
+  return (
+    <ClubWorkspace
+      key={club.id} club={club} clubs={clubs.data || []} session={session.data}
+      onSwitch={setSelected} onCreate={() => setAdding(true)} onLogout={logout}
+      accountError={error}
+    />
+  );
+}
+
+type ClubEdit = Edit | { kind: "quick-in" } | { kind: "quick-out" } | { kind: "split" };
+
+function ClubWorkspace({ club, clubs, session, onSwitch, onCreate, onLogout, accountError }: {
+  club: Club;
+  clubs: Club[];
+  session: Session;
+  onSwitch: (id: string) => void;
+  onCreate: () => void;
+  onLogout: () => Promise<void>;
+  accountError: string;
+}) {
+  const [utility, setUtility] = useState(false);
+  const [edit, setEdit] = useState<ClubEdit>(null);
+  const workspace = useLedger(session, club.id, true);
+  const { data, totals, cash, online, toast, setToast } = workspace;
+  const readOnly = !workspace.canEdit;
 
   async function save(
     table: "members" | "transactions" | "dues" | "expense_categories",
@@ -152,30 +156,10 @@ function App() {
     if (done) setEdit({ kind: "created", again: { kind: "dues" } });
   }
 
-  const notify = (e: unknown) =>
-    setToast(
-      e instanceof Error
-        ? e.message
-        : String((e as { message?: string })?.message || e),
-    );
-
   async function seedCategories() {
-    try {
-      if (!session) return;
-      const { error } = await supabase!.from("expense_categories").insert(
-        categoryNames.map((name, i) => ({
-          owner_id: session.user.id,
-          name,
-          sort_order: i,
-          is_active: true,
-        })),
-      );
-      if (error) throw error;
-      await client.invalidateQueries({ queryKey: ["ledger"] });
-      setToast("Default categories created");
-    } catch (e) {
-      notify(e);
-    }
+    await workspace.save("expense_categories", categoryNames.map((name, i) => ({
+      name, sort_order: i, is_active: true,
+    })));
   }
 
   const openAdd = () => setEdit({ kind: "add" });
@@ -192,48 +176,20 @@ function App() {
   const openMember = (member: Member) => setEdit({ kind: "details", member });
   const exportTransactions = () => workspace.exportCsv(workspace.filtered);
 
-  if (!supabase)
-    return (
-      <div className="auth-page">
-        <section className="auth-card">
-          <h1>{t("Connection not configured")}</h1>
-          <p>
-            {t("Set the Supabase URL and publishable key to use your ledger.")}
-          </p>
-        </section>
-      </div>
-    );
-  if (!authReady)
-    return <div className="loading">{t("Opening your ledger…")}</div>;
-  if (recovering)
-    return (
-      <Auth
-        resetMode
-        onRecovered={() => {
-          setRecovering(false);
-          window.location.hash = "";
-        }}
-      />
-    );
-  if (!session) return <Auth />;
-  if (!access.data || access.isError || access.data.status !== "active")
-    return (
-      <AccessScreen
-        status={access.isError ? "error" : access.data?.status || "loading"}
-        retry={() => void access.refetch()}
-        logout={() => void logout()}
-      />
-    );
-
   return (
     <div className="app-shell">
       <header className="topbar">
-        <div className="brand-mark">
-          <img src="/brand.svg" alt="" />
-          <span>
-            <strong>Badminton Ledger</strong>
-            <small>{t(readOnly ? "Club member" : "Club administrator")}</small>
-          </span>
+        <div className="brand-mark sports-brand">
+          <label>
+            <span className="sr-only">{t("Switch club")}</span>
+            <select value={club.id} onChange={(event) => {
+              if (event.target.value === "__new") onCreate();
+              else onSwitch(event.target.value);
+            }}>
+              {clubs.map((entry) => <option key={entry.id} value={entry.id}>{entry.name}</option>)}
+              <option value="__new">{t("Create another club")}</option>
+            </select>
+          </label>
         </div>
         <AppShellNav
           page={workspace.page}
@@ -256,7 +212,8 @@ function App() {
       <ScrollMarker />
 
       <main>
-        <div className="utility-actions">
+        {accountError && <p role="alert" className="error-banner">{t(accountError)}</p>}
+        {workspace.page !== "Home" && <div className="utility-actions">
           <button
             className="button secondary"
             onClick={() =>
@@ -265,17 +222,14 @@ function App() {
           >
             {t(workspace.page === "Tables" ? "Dashboard" : "Table view")}
           </button>
-          <button className="button secondary" onClick={() => setUtility("ai")}>
-            {t("Ask AI")}
-          </button>
           <button
             className="button secondary"
-            onClick={() => setUtility("export")}
+            onClick={() => setUtility(true)}
             disabled={workspace.query.isLoading || workspace.query.isError}
           >
             {t("Export member payments")}
           </button>
-        </div>
+        </div>}
         {!online && (
           <div className="error-banner">
             {t("You’re offline. Reconnect to save changes.")}
@@ -290,43 +244,9 @@ function App() {
           </div>
         )}
 
-        <div className="page-heading">
-          <div>
-            <div className="eyebrow">
-              {t(readOnly ? "CLUB MEMBER" : "YOUR CLUB, IN BALANCE")}
-            </div>
-            <h1>{t(pageTitles[workspace.page])}</h1>
-          </div>
-          <div className="heading-actions">
-            {workspace.page === "Home" && (
-              <span className="date-label">
-                {day(today() + "T12:00:00+06:00")}
-              </span>
-            )}
-            {readOnly && (
-              <span className="badge neutral">{t("Read-only")}</span>
-            )}
-          </div>
-        </div>
-
-        {!workspace.query.isLoading &&
-          data.members.length === 0 &&
-          !readOnly && (
-            <div className="panel onboarding">
-              <ShieldCheck size={26} />
-              <div>
-                <h3>{t("Welcome to your club’s ledger.")}</h3>
-                <p>{t("Add members to start your ledger.")}</p>
-              </div>
-              <button
-                className="button primary"
-                onClick={() => setEdit({ kind: "member" })}
-              >
-                {t("Add your first member")}
-                <Plus size={16} />
-              </button>
-            </div>
-          )}
+        {workspace.page !== "Home" && <div className="page-heading">
+          <h1>{t(pageTitles[workspace.page])}</h1>
+        </div>}
 
         {workspace.query.isLoading ? (
           <div
@@ -343,6 +263,9 @@ function App() {
             session={session}
             readOnly={readOnly}
             onOpenCash={() => setEdit({ kind: "cash" })}
+            onQuickIn={() => setEdit({ kind: "quick-in" })}
+            onQuickOut={() => setEdit({ kind: "quick-out" })}
+            onSplitCost={() => setEdit({ kind: "split" })}
             onOpenMember={openMember}
             onRecordPayment={() => openRecordPayment()}
             onOpenAddExpense={() =>
@@ -352,7 +275,7 @@ function App() {
             onEditDue={(record) => setEdit({ kind: "dues", record })}
             onOpenAddMember={() => setEdit({ kind: "member" })}
             onOpenTx={openTx}
-            onLogout={() => void logout()}
+            onLogout={() => void onLogout()}
             onSelectMyMember={(id) => void workspace.selectMyMember(id)}
             onExportTransactions={exportTransactions}
             onExportMembers={() => workspace.exportMemberCsv()}
@@ -362,15 +285,8 @@ function App() {
         )}
       </main>
 
-      <AiChat
-        key={session.user.id}
-        accountId={session.user.id}
-        open={utility === "ai"}
-        onClose={() => setUtility(null)}
-        workspace={workspace}
-      />
-      {utility === "export" && (
-        <MemberExport data={data} onClose={() => setUtility(null)} />
+      {utility && (
+        <MemberExport data={data} onClose={() => setUtility(false)} />
       )}
 
       {toast && (
@@ -391,7 +307,15 @@ function App() {
           title={modalTitle(edit)}
           onClose={() => !workspace.busy && setEdit(null)}
         >
-          {edit.kind === "created" ? (
+          {edit.kind === "quick-in" || edit.kind === "quick-out" ? (
+            <QuickEntryForm direction={edit.kind === "quick-in" ? "in" : "out"}
+              members={workspace.activeMembers} busy={workspace.busy}
+              onSave={async (entry) => { if (await workspace.saveQuickEntry(entry)) setEdit(null); }} />
+          ) : edit.kind === "split" ? (
+            <SplitCostForm members={workspace.activeMembers} busy={workspace.busy}
+              onAddMember={() => setEdit({ kind: "member" })}
+              onSave={async (title, amount, ids) => { if (await workspace.saveSplit(title, amount, ids)) setEdit(null); }} />
+          ) : edit.kind === "created" ? (
             <div>
               <p>
                 {t(
@@ -485,7 +409,6 @@ function App() {
             <DuesForm
               members={edit.record ? data.members : workspace.activeMembers}
               record={edit.record}
-              dues={data.dues}
               busy={workspace.busy}
               onSave={async (rows) => {
                 if (edit.record) {
@@ -512,7 +435,7 @@ function App() {
           ) : (
             <MemberDetail
               data={data}
-              member={edit.member}
+              member={data.members.find((member) => member.id === edit.member.id) || edit.member}
               busy={workspace.busy}
               onSavePayment={readOnly ? undefined : workspace.savePaymentBatch}
               onRestorePayment={
@@ -541,8 +464,11 @@ function App() {
   );
 }
 
-function modalTitle(edit: NonNullable<Edit>): string {
+function modalTitle(edit: NonNullable<ClubEdit>): string {
   switch (edit.kind) {
+    case "quick-in": return t("Money in");
+    case "quick-out": return t("Money out");
+    case "split": return t("Split a cost");
     case "add":
       return t("Add");
     case "cash":

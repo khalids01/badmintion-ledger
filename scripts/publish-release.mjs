@@ -104,7 +104,7 @@ if (!release)
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
       tag_name: tag,
-      name: `Badminton Ledger ${version}`,
+      name: `Sports Club Ledger ${version}`,
       body: notes,
       draft: true,
       prerelease: false,

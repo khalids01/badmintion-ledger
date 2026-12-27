@@ -111,22 +111,19 @@ it("previews member-provided items without increasing club cash", async () => {
   );
 });
 
-it("previews a new weekly period before assigning fees", async () => {
+it("previews a named fee before assigning it", async () => {
   const u = userEvent.setup();
   const save = vi.fn();
   render(
     <DuesForm
       members={demo.members}
-      dues={demo.dues.map((d) => ({ ...d, title: "Weekly fee — Week 1" }))}
       busy={false}
       onSave={save}
     />,
   );
   await u.click(screen.getByLabelText("Select all players"));
   await u.type(screen.getByLabelText("Default amount (BDT)"), "100");
-  expect((screen.getByLabelText("Title") as HTMLInputElement).value).toBe(
-    "Weekly fee — Week 2",
-  );
+  await u.type(screen.getByLabelText("Title"), "December membership");
   expect(screen.getByText("Review new charges")).toBeTruthy();
   expect(save).not.toHaveBeenCalled();
   await u.click(
@@ -134,7 +131,7 @@ it("previews a new weekly period before assigning fees", async () => {
   );
   expect(save).toHaveBeenCalledWith(
     expect.arrayContaining([
-      expect.objectContaining({ title: "Weekly fee — Week 2", amount: "100" }),
+      expect.objectContaining({ title: "December membership", amount: "100" }),
     ]),
   );
 });
@@ -170,6 +167,7 @@ it("assigns fees only to explicitly selected players", async () => {
   const members = demo.members.map((m, i) => i === 0 ? { ...m, notes: withTemporaryMark("Guest") } : m);
   render(<DuesForm members={members} busy={false} onSave={save} />);
   await u.click(screen.getByRole("checkbox", { name: new RegExp(members[0].name) }));
+  await u.type(screen.getByLabelText("Title"), "Membership fee");
   await u.type(screen.getByLabelText("Default amount (BDT)"), "500");
   await u.click(screen.getByText("Assign dues to 1 members"));
   expect(save.mock.calls[0][0]).toEqual([expect.objectContaining({ member_id: members[0].id, amount: "500" })]);
@@ -178,7 +176,7 @@ it("assigns fees only to explicitly selected players", async () => {
 it("corrects an existing fee for the original player", async () => {
   const u = userEvent.setup(), save = vi.fn();
   const record = demo.dues[0];
-  render(<DuesForm members={demo.members} dues={demo.dues} record={record} busy={false} onSave={save} />);
+  render(<DuesForm members={demo.members} record={record} busy={false} onSave={save} />);
   await u.clear(screen.getByLabelText("Default amount (BDT)"));
   await u.type(screen.getByLabelText("Default amount (BDT)"), "800");
   await u.click(screen.getByRole("button", { name: "Save fee correction" }));

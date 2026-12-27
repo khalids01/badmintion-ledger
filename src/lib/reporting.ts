@@ -41,7 +41,7 @@ export function weeklyActivity(
       .filter((row) => row.date >= from && row.date <= to)
       .map((row) => row.transaction);
     const totals = calculate({ ...data, transactions, dues: [] });
-    const cash = cashMovement(transactions);
+    const cash = cashMovement(transactions.filter((transaction) => !transaction.opening_balance));
     return {
       CashIn: cash.cashIn / 100,
       CashOut: cash.cashOut / 100,

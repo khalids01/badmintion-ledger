@@ -371,7 +371,7 @@ export function MemberPaymentTable({
           {draft.purpose === "general" && (
             <small>
               {t(
-                "Extra cash for cork or other club costs. Counts toward fees; record the purchase separately.",
+                "Extra money for club costs. Record the purchase separately.",
               )}
             </small>
           )}

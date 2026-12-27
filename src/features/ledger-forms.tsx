@@ -47,6 +47,7 @@ const txSchema = z
         "Select a valid date",
       ),
     member_id: z.string(),
+    openingCash: z.boolean(),
     category_id: z.string(),
     funding_source: z.enum(["group_funds", "member_personal"]),
     payment_method: z.string(),
@@ -61,19 +62,13 @@ const txSchema = z
         message: "Select a date",
       });
     if (
-      (v.type !== "expense" || v.funding_source === "member_personal") &&
+      ((v.type !== "expense" && !v.openingCash) || v.funding_source === "member_personal") &&
       !v.member_id
     )
       ctx.addIssue({
         code: "custom",
         path: ["member_id"],
         message: "Choose a member",
-      });
-    if (v.type === "expense" && !v.category_id)
-      ctx.addIssue({
-        code: "custom",
-        path: ["category_id"],
-        message: "Choose a category",
       });
   });
 type TxValues = z.infer<typeof txSchema>;
@@ -111,6 +106,7 @@ export function TransactionForm({
     resolver: zodResolver(txSchema),
     defaultValues: {
       type,
+      openingCash: record?.opening_balance === "cash",
       amount: record ? String(record.amount) : "",
       date: record
         ? new Intl.DateTimeFormat("en-CA", {
@@ -188,11 +184,11 @@ export function TransactionForm({
           type: v.type,
           amount: v.amount,
           transaction_date: (v.date || today()) + "T12:00:00+06:00",
-          member_id: v.type === "expense" ? null : v.member_id,
+          member_id: v.type === "expense" ? null : v.member_id || null,
           paid_by_member_id: personal ? v.member_id : null,
-          category_id: v.type === "expense" ? v.category_id : null,
+          category_id: v.type === "expense" ? v.category_id || null : null,
           funding_source: v.type === "expense" ? v.funding_source : null,
-          personal_settlement: personal ? "contribution" : null,
+          personal_settlement: personal ? record?.personal_settlement || "contribution" : null,
           payment_method: personal ? null : v.payment_method,
           description: v.description || null,
           notes:
@@ -316,7 +312,7 @@ export function TransactionForm({
           </label>
         </>
       )}
-      {(kind !== "expense" || personal) && (
+      {((kind !== "expense" && record?.opening_balance !== "cash") || personal) && (
         <label>
           {kind === "contribution"
             ? t("Member")
@@ -537,34 +533,20 @@ export function MemberForm({
 }
 export function DuesForm({
   members,
-  dues = [],
   record,
   busy,
   onSave,
 }: {
   members: Member[];
-  dues?: Due[];
   record?: Due;
   busy: boolean;
   onSave: (v: Record<string, unknown>[]) => void;
 }) {
-  const weeklyTitles = [
-    ...new Set(
-      dues
-        .filter((d) => !d.voided_at && /week/i.test(d.title))
-        .map((d) => d.title),
-    ),
-  ];
-  const nextWeek =
-    Math.max(
-      weeklyTitles.length,
-      ...weeklyTitles.map((t) => Number(t.match(/week\s+(\d+)/i)?.[1] || 0)),
-    ) + 1;
   const allIds = members.map((m) => m.id);
   const [selected, setSelected] = useState<string[]>(record ? [record.member_id] : []),
     [amount, setAmount] = useState(record ? String(record.amount) : ""),
     [custom, setCustom] = useState<Record<string, string>>({}),
-    [title, setTitle] = useState(record?.title || `Weekly fee — Week ${nextWeek}`),
+    [title, setTitle] = useState(record?.title || ""),
     [date, setDate] = useState(record ? record.due_date || "" : today()),
     [error, setError] = useState("");
   return (

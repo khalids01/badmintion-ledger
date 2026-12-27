@@ -1,8 +1,7 @@
-import type { AiProposal } from "../../supabase/functions/_shared/ai-actions";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import type { Session } from "@supabase/supabase-js";
-import { supabase } from "../lib/supabase";
+import { changeLedger, readLedger, type Session } from "../lib/appwrite";
+import { findOrAddMember, makeTransaction, splitCharge, type QuickEntry } from "../lib/club-entries";
 import {
   calculate,
   money,
@@ -11,16 +10,16 @@ import {
   day,
   csvDownload,
 } from "../lib/accounting";
-import { cashMovement, memberCashPaid } from "../lib/presentation";
+import { cashMovement, linkedEntry, linkedRepayments, memberCashPaid } from "../lib/presentation";
 import { getLanguage } from "../lib/i18n";
 import { empty } from "../lib/ledger-defaults";
 import type { Ledger, Member, Kind, Transaction, Category, Due } from "../lib/types";
 import {
-  paymentBatchPayload,
+  previewPayments,
   validatePaymentBatch,
   type PaymentChange,
 } from "../lib/payment-batch";
-import type { TablesInsert, TablesUpdate } from "../lib/database.types";
+
 
 export type Page =
   "Home" | "Members" | "Transactions" | "Reports" | "Settings" | "Tables";
@@ -50,15 +49,27 @@ export type Edit =
   | { kind: "view-tx"; record: Transaction }
   | null;
 
+function sortLedger(data: Ledger): Ledger {
+  return {
+    ...data,
+    members: [...data.members].sort((a, b) => a.name.localeCompare(b.name)),
+    expense_categories: [...data.expense_categories].sort((a, b) => a.sort_order - b.sort_order),
+    transactions: [...data.transactions].sort((a, b) =>
+      Date.parse(b.transaction_date) - Date.parse(a.transaction_date) ||
+      Date.parse(b.created_at) - Date.parse(a.created_at)),
+  };
+}
+
 export function useLedger(
   session: Session | null,
-  active: boolean,
+  clubId: string | undefined,
   isAdmin = false,
 ) {
   const client = useQueryClient();
   const [online, setOnline] = useState(navigator.onLine);
   const [toast, setToast] = useState("");
   const [busy, setBusy] = useState(false);
+  const saving = useRef(false);
 
   const [page, setPage] = useState<Page>("Home");
   const [memberTab, setMemberTab] = useState<MemberTab>("members");
@@ -89,48 +100,12 @@ export function useLedger(
     }
   }, [toast]);
 
+  const queryKey = ["ledger", session?.user.id, clubId];
   const query = useQuery({
-    queryKey: ["ledger", session?.user.id],
-    enabled: !!session && active,
-    queryFn: async () => {
-      const read = async (table: keyof Ledger) => {
-        const all: unknown[] = [];
-        for (let offset = 0; offset < 20000; offset += 500) {
-          const result = await supabase!
-            .from(table)
-            .select("*")
-            .order("id")
-            .range(offset, offset + 499);
-          if (result.error) throw result.error;
-          all.push(...result.data);
-          if (result.data.length < 500) return all;
-        }
-        throw new Error(
-          "Ledger too large to load safely. Contact the administrator.",
-        );
-      };
-      const [members, expense_categories, dues, transactions] =
-        await Promise.all([
-          read("members"),
-          read("expense_categories"),
-          read("dues"),
-          read("transactions"),
-        ]);
-      const ledger = {
-        members,
-        expense_categories,
-        dues,
-        transactions,
-      } as Ledger;
-      ledger.members.sort((a, b) => a.name.localeCompare(b.name));
-      ledger.expense_categories.sort((a, b) => a.sort_order - b.sort_order);
-      ledger.transactions.sort(
-        (a, b) =>
-          Date.parse(b.transaction_date) - Date.parse(a.transaction_date) ||
-          Date.parse(b.created_at) - Date.parse(a.created_at),
-      );
-      return ledger;
-    },
+    queryKey,
+    enabled: !!session && !!clubId,
+    queryFn: () => readLedger(clubId!, session!.user.id),
+    select: sortLedger,
   });
 
   const data = query.data || empty;
@@ -140,7 +115,7 @@ export function useLedger(
     account: string;
     member: string;
   } | null>(null);
-  const profileKey = `ledger-personal-member:${session?.user.id || ""}`;
+  const profileKey = `sports-ledger-personal-member:${session?.user.id || ""}:${clubId || ""}`;
   let savedMember = "";
   try {
     savedMember = localStorage.getItem(profileKey) || "";
@@ -254,240 +229,131 @@ export function useLedger(
         : String((e as { message?: string })?.message || e),
     );
 
-  async function save(
+  async function mutate(apply: (ledger: Ledger, userId: string) => void, message = "Saved successfully") {
+    if (saving.current || !isAdmin || !session || !clubId) return false;
+    saving.current = true;
+    setBusy(true);
+    try {
+      if (!online) throw new Error("You are offline. Reconnect and try again.");
+      const next = await changeLedger(clubId, session.user.id, (ledger) => apply(ledger, session.user.id));
+      client.setQueryData(queryKey, next);
+      setToast(message);
+      return true;
+    } catch (error) {
+      notify(error);
+      void client.invalidateQueries({ queryKey });
+      return false;
+    } finally {
+      saving.current = false;
+      setBusy(false);
+    }
+  }
+
+  function save(
     table: keyof Ledger,
     values: Record<string, unknown> | Record<string, unknown>[],
     id?: string,
     expectedUpdatedAt?: string,
-  ): Promise<boolean> {
-    if (busy) return false;
-    setBusy(true);
-    try {
-      if (!online)
-        throw new Error(
-          "You are offline. Reconnect and try again. Your form is preserved.",
-        );
-      if (table === "transactions" && id && expectedUpdatedAt && !Array.isArray(values)) {
-        const { data: updated, error } = await supabase!.from("transactions")
-          .update(values as TablesUpdate<"transactions">)
-          .eq("id", id).eq("updated_at", expectedUpdatedAt).is("voided_at", null).select("id");
-        if (error) throw error;
-        if (!updated.length) throw new Error("This payment changed on another device. Refresh and try again.");
-        await client.invalidateQueries({ queryKey: ["ledger"] });
-        setToast("Saved successfully");
-        return true;
-      }
-      const result = Array.isArray(values)
-        ? await supabase!.from("transactions").insert(
-            values.map((row) => ({
-              ...row,
-              owner_id: session!.user.id,
-            })) as TablesInsert<"transactions">[],
-          )
-        : id
-          ? await supabase!
-              .from(table)
-              .update({ ...values, owner_id: session!.user.id })
-              .eq("id", id)
-          : table === "members"
-            ? await supabase!.from("members").insert({
-                ...values,
-                owner_id: session!.user.id,
-              } as TablesInsert<"members">)
-            : table === "transactions"
-              ? await supabase!.from("transactions").insert({
-                  ...values,
-                  owner_id: session!.user.id,
-                } as TablesInsert<"transactions">)
-              : table === "dues"
-                ? await supabase!.from("dues").insert({
-                    ...values,
-                    owner_id: session!.user.id,
-                  } as TablesInsert<"dues">)
-                : await supabase!.from("expense_categories").insert({
-                    ...values,
-                    owner_id: session!.user.id,
-                  } as TablesInsert<"expense_categories">);
-      if (result.error) throw result.error;
-      await client.invalidateQueries({ queryKey: ["ledger"] });
-      setToast("Saved successfully");
-      return true;
-    } catch (e) {
-      notify(e);
-      return false;
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  async function archiveTransaction(
-    tx: Transaction,
-    restore = false,
-    reason = "",
-  ): Promise<boolean> {
-    if (busy || !isAdmin) return false;
-    setBusy(true);
-    try {
-      if (!online)
-        throw new Error(
-          "You are offline. Reconnect and try again. Your form is preserved.",
-        );
-      const result = await supabase!.rpc("set_transaction_archive", {
-        target_id: tx.id,
-        archived: !restore,
-        expected_updated_at: tx.updated_at,
-        reason,
-      });
-      if (result.error) throw result.error;
-      await client.invalidateQueries({ queryKey: ["ledger"] });
-      setToast(restore ? "Transaction restored" : "Transaction archived");
-      return true;
-    } catch (e) {
-      notify(e);
-      return false;
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  async function saveAiProposal(proposal: AiProposal): Promise<boolean> {
-    if (busy || !isAdmin || !["review", "draft"].includes(proposal.status))
-      return false;
-    setBusy(true);
-    try {
-      if (!online)
-        throw new Error(
-          "You are offline. Reconnect and try again. Your form is preserved.",
-        );
-      const result = await supabase!.rpc("apply_ai_changes", {
-        operations: proposal.operations,
-      });
-      if (result.error) throw result.error;
-      await client.invalidateQueries({ queryKey: ["ledger"] });
-      setToast("Saved successfully");
-      return true;
-    } catch (e) {
-      notify(e);
-      return false;
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  async function savePaymentBatch(
-    memberId: string,
-    changes: PaymentChange[],
-  ): Promise<boolean> {
-    if (busy || !isAdmin) return false;
-    setBusy(true);
-    try {
-      if (!online)
-        throw new Error(
-          "You are offline. Reconnect and try again. Your form is preserved.",
-        );
-      validatePaymentBatch(data, memberId, changes);
-      const result = await supabase!.rpc("save_member_payments", {
-        target_member: memberId,
-        changes: paymentBatchPayload(changes),
-      });
-      if (result.error) throw result.error;
-      await client.invalidateQueries({ queryKey: ["ledger"] });
-      setToast("Saved successfully");
-      return true;
-    } catch (e) {
-      notify(e);
-      return false;
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  async function selectMyMember(id: string) {
-    if (busy) return;
-    setBusy(true);
-    try {
-      if (!online) throw new Error("You are offline. Reconnect and try again.");
-      for (const member of data.members.filter((m) => m.is_me && m.id !== id)) {
-        const result = await supabase!
-          .from("members")
-          .update({ is_me: false })
-          .eq("id", member.id);
-        if (result.error) throw result.error;
-      }
+  ) {
+    return mutate((ledger, userId) => {
+      const stamp = new Date().toISOString();
+      const records = ledger[table] as Array<Member | Category | Due | Transaction>;
       if (id) {
-        const result = await supabase!
-          .from("members")
-          .update({ is_me: true })
-          .eq("id", id);
-        if (result.error) throw result.error;
+        const current = records.find((entry) => entry.id === id);
+        if (!current || (expectedUpdatedAt &&
+          (!("updated_at" in current) || current.updated_at !== expectedUpdatedAt || ("voided_at" in current && current.voided_at))))
+          throw new Error("This entry changed on another device. Refresh and try again.");
+        if (table === "transactions") {
+          const tx = current as Transaction;
+          const next = { ...tx, ...values };
+          const linkedTotal = linkedRepayments(ledger, tx).reduce((sum, row) => sum + minor(row.amount), 0);
+          if (linkedTotal && (next.type !== "contribution" || minor(next.amount) < linkedTotal))
+            throw new Error("Correct linked cash returns before changing this payment.");
+          const link = linkedEntry(ledger, tx);
+          if (next.type === "loan_repayment" && link && (link.voided_at || minor(next.amount) > minor(link.amount)))
+            throw new Error("Cash return cannot exceed its linked payment.");
+        }
+        Object.assign(current, values, { updated_at: stamp });
+        return;
       }
-      setToast("Saved successfully");
-    } catch (e) {
-      notify(e);
-    } finally {
-      await client.invalidateQueries({ queryKey: ["ledger"] });
-      setBusy(false);
-    }
+      for (const row of Array.isArray(values) ? values : [values]) {
+        const fields = {
+          ...(table === "members" ? { covers_unresolved: false, is_me: false } : {}),
+          ...(table === "transactions" ? { voided_at: null, void_reason: null } : {}),
+          ...(table === "dues" ? { voided_at: null } : {}),
+          ...row, id: row.id || crypto.randomUUID(), owner_id: userId, created_at: stamp, updated_at: stamp,
+        };
+        records.push(fields as Member | Category | Due | Transaction);
+      }
+    });
   }
 
-  async function selectUnresolvedMember(id: string) {
-    if (busy || !isAdmin) return;
-    setBusy(true);
-    try {
-      if (!online) throw new Error("You are offline. Reconnect and try again.");
-      const result = await supabase!.rpc("set_unresolved_member", id ? { target_member: id } : {});
-      if (result.error) throw result.error;
-      await client.invalidateQueries({ queryKey: ["ledger"] });
-      setToast("Saved successfully");
-    } catch (e) {
-      notify(e);
-    } finally {
-      setBusy(false);
-    }
+  function archiveTransaction(tx: Transaction, restore = false, reason = "") {
+    return mutate((ledger) => {
+      const current = ledger.transactions.find((row) => row.id === tx.id);
+      if (!current || current.updated_at !== tx.updated_at || Boolean(current.voided_at) !== restore)
+        throw new Error("This entry changed on another device. Refresh and try again.");
+      if (!restore && linkedRepayments(ledger, current).length)
+        throw new Error("Archive the linked cash returns first.");
+      const linked = linkedEntry(ledger, current);
+      if (restore && current.type === "loan_repayment" && linked?.voided_at)
+        throw new Error("Restore the linked payment first.");
+      const now = new Date().toISOString();
+      current.voided_at = restore ? null : now;
+      current.void_reason = restore ? null : reason.trim() || "Archived";
+      current.updated_at = now;
+    }, restore ? "Transaction restored" : "Transaction archived");
   }
 
-  async function updateDue(record: Due, values: Record<string, unknown>) {
-    if (busy || !isAdmin) return false;
-    setBusy(true);
-    try {
-      if (!online) throw new Error("You are offline. Reconnect and try again.");
-      const { data: updated, error } = await supabase!.from("dues")
-        .update(values as TablesUpdate<"dues">).eq("id", record.id).eq("updated_at", record.updated_at)
-        .is("voided_at", null).select("id");
-      if (error) throw error;
-      if (!updated.length) throw new Error("This fee changed on another device. Refresh and try again.");
-      await client.invalidateQueries({ queryKey: ["ledger"] });
-      setToast("Saved successfully");
-      return true;
-    } catch (e) {
-      notify(e);
-      return false;
-    } finally {
-      setBusy(false);
-    }
+  function savePaymentBatch(memberId: string, changes: PaymentChange[]) {
+    return mutate((ledger) => {
+      validatePaymentBatch(ledger, memberId, changes);
+      const preview = previewPayments(ledger, changes);
+      const ids = new Set(changes.map((change) => change.id));
+      const now = new Date().toISOString();
+      ledger.transactions = preview.transactions.map((tx) => ids.has(tx.id) ? { ...tx, updated_at: now } : tx);
+    });
   }
 
-  async function assign(rows: Record<string, unknown>[]) {
-    if (!rows.length) return true;
-    setBusy(true);
-    try {
-      if (!online) throw new Error("You are offline. Reconnect and try again.");
-      const { error } = await supabase!.from("dues").insert(
-        rows.map((r) => ({
-          ...r,
-          owner_id: session!.user.id,
-        })) as TablesInsert<"dues">[],
-      );
-      if (error) throw error;
-      await client.invalidateQueries({ queryKey: ["ledger"] });
-      setToast("Dues assigned");
-      return true;
-    } catch (e) {
-      notify(e);
-      return false;
-    } finally {
-      setBusy(false);
-    }
+  function selectMyMember(id: string) {
+    return mutate((ledger) => {
+      for (const member of ledger.members) member.is_me = member.id === id;
+    });
+  }
+
+  function updateDue(record: Due, values: Record<string, unknown>) {
+    return save("dues", values, record.id, record.updated_at);
+  }
+
+  function assign(rows: Record<string, unknown>[]) {
+    return save("dues", rows);
+  }
+
+  function saveQuickEntry(entry: QuickEntry) {
+    return mutate((ledger, userId) => {
+      const memberId = entry.memberId || (entry.name.trim() ? findOrAddMember(ledger, userId, entry.name) : null);
+      if (memberId && !ledger.members.some((member) => member.id === memberId))
+        throw new Error("Choose a member");
+      const transaction = makeTransaction(userId, entry, memberId);
+      if (transaction.type === "loan_repayment") {
+        const totals = calculate(ledger);
+        const amount = minor(transaction.amount);
+        const balance = memberId ? totals.members[memberId] : null;
+        if (!balance || amount > balance.loans)
+          throw new Error("Reimbursement exceeds the amount the club owes.");
+        if (amount > totals.funds)
+          throw new Error("The club doesn’t have enough money for this repayment.");
+      }
+      ledger.transactions.push(transaction);
+    });
+  }
+
+  function saveSplit(title: string, amount: string, memberIds: string[]) {
+    return mutate((ledger, userId) => {
+      if (memberIds.some((id) => !ledger.members.some((member) => member.id === id && member.is_active)))
+        throw new Error("Choose active members.");
+      ledger.dues.push(...splitCharge(userId, title, amount, memberIds));
+    }, "Cost split saved");
   }
 
   function go(next: Page, options?: { memberTab?: MemberTab }) {
@@ -503,7 +369,7 @@ export function useLedger(
     setAdvanced(false);
   }
 
-  function exportCsv(rows: Transaction[], name = "badminton-transactions.csv") {
+  function exportCsv(rows: Transaction[], name = "sports-club-transactions.csv") {
     try {
       csvDownload(
         name,
@@ -524,7 +390,7 @@ export function useLedger(
   function exportMemberCsv() {
     try {
       csvDownload(
-        "badminton-member-report.csv",
+        "sports-club-members.csv",
         data.members.map((m) => ({
           member: m.name,
           ...Object.fromEntries(
@@ -581,13 +447,13 @@ export function useLedger(
     setChartWeeks,
     save,
     savePaymentBatch,
-    saveAiProposal,
     archiveTransaction,
     canEdit: isAdmin,
     assign,
     updateDue,
     selectMyMember,
-    selectUnresolvedMember,
+    saveQuickEntry,
+    saveSplit,
     go,
     exportCsv,
     exportMemberCsv,

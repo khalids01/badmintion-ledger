@@ -114,7 +114,7 @@ export function MembersPage({
         <section className="panel assigned">
           <PanelTitle
             title="Expected payment"
-            subtitle="Entry fees and weekly periods charged to each member."
+            subtitle="Charges assigned to each member."
           />
           {data.dues
             .filter((d) => !d.voided_at)

@@ -6,13 +6,16 @@ import { TransactionsPage } from "./transactions-page";
 import { ReportsPage } from "./reports-page";
 import { SettingsPage } from "./settings-page";
 import type { Member, Transaction, Category, Due } from "../lib/types";
-import type { Session } from "@supabase/supabase-js";
+import type { Session } from "../lib/appwrite";
 
 export function WorkspaceView({
   workspace,
   session,
   readOnly,
   onOpenCash,
+  onQuickIn,
+  onQuickOut,
+  onSplitCost,
   onOpenMember,
   onRecordPayment,
   onOpenAddExpense,
@@ -31,6 +34,9 @@ export function WorkspaceView({
   session: Session;
   readOnly?: boolean;
   onOpenCash: () => void;
+  onQuickIn: () => void;
+  onQuickOut: () => void;
+  onSplitCost: () => void;
   onOpenMember: (member: Member) => void;
   onRecordPayment: () => void;
   onOpenAddExpense: () => void;
@@ -56,8 +62,9 @@ export function WorkspaceView({
           readOnly={readOnly}
           onOpenCash={onOpenCash}
           onOpenMember={onOpenMember}
-          onRecordPayment={onRecordPayment}
-          onOpenAddExpense={onOpenAddExpense}
+          onRecordPayment={onQuickIn}
+          onOpenAddExpense={onQuickOut}
+          onSplitCost={onSplitCost}
           onOpenTx={onOpenTx}
         />
       );

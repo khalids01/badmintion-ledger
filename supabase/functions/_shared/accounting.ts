@@ -39,7 +39,7 @@ export function calculate(data: Ledger) {
       m = members[t.member_id || ""],
       payer = members[t.paid_by_member_id || ""];
     if (t.type === "contribution") {
-      collected += a;
+      if (t.opening_balance !== "cash") collected += a;
       funds += a;
       if (m) {
         m.credit += a;
@@ -47,10 +47,10 @@ export function calculate(data: Ledger) {
       }
     }
     if (t.type === "expense") {
-      expenses += a;
+      if (t.opening_balance !== "payable") expenses += a;
       if (t.funding_source === "group_funds") funds -= a;
       else if (payer) {
-        payer.purchases += a;
+        if (t.opening_balance !== "payable") payer.purchases += a;
         if (t.personal_settlement === "contribution") payer.credit += a;
         else {
           payer.loans += a;

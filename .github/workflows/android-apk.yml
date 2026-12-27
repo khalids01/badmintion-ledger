@@ -23,10 +23,6 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  # These are public client settings, never a Supabase service-role key.
-  # Repository variables may override the connected project for forks/environments.
-  VITE_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL || 'https://wjrlgcvyefbewkkwnvlv.supabase.co' }}
-  VITE_SUPABASE_PUBLISHABLE_KEY: ${{ vars.VITE_SUPABASE_PUBLISHABLE_KEY || 'sb_publishable_u_b8yPw2STaFIywb1t4GDg_lprxQfUY' }}
   CARGO_TERM_COLOR: always
 
 jobs:

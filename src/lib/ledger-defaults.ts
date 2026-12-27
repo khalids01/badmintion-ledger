@@ -1,12 +1,9 @@
 import type { Ledger } from "./types";
 export const categoryNames = [
-  "Court / Venue",
-  "Shuttlecocks",
-  "Net & Equipment",
-  "Tape & Accessories",
-  "Lighting / Electricity",
-  "Repairs & Maintenance",
-  "Tournament / Entry Fees",
+  "Venue rental",
+  "Equipment",
+  "Supplies",
+  "Event fees",
   "Other",
 ];
 export const empty: Ledger = {

@@ -2828,3 +2828,87 @@ button.tx-row:hover {
 
 .statement-lines > .statement-note-row { display:block; }
 .statement-note-row dt { margin-bottom:8px; }
+
+.sports-setup {
+  max-width: 450px;
+  text-align: start;
+}
+.sports-setup h1 {
+  margin: 0 0 0.35rem;
+  font-size: clamp(1.8rem, 5vw, 2.45rem);
+  line-height: 1.16;
+  letter-spacing: -0.025em;
+}
+.sports-setup p { margin-block: 0 0.5rem; }
+.sports-wordmark {
+  color: var(--teal-strong);
+  font-weight: 750;
+  font-size: 1.1rem;
+}
+.sports-setup .button, .sports-home .button { min-height: 50px; }
+.setup-back { width: fit-content; min-height: 44px; }
+.setup-option {
+  display: grid;
+  gap: 0.4rem;
+  padding: 1.1rem;
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+  text-align: start;
+}
+.setup-option strong { font-size: 1.15rem; }
+.setup-option span { color: var(--text-muted); }
+.setup-option.existing { background: var(--teal-soft); }
+.setup-preferences {
+  display: grid;
+  gap: 0.75rem;
+  margin-top: 1.2rem;
+}
+.sports-setup fieldset, .form:has(.setup-check) fieldset {
+  display: grid;
+  gap: 0.65rem;
+  min-width: 0;
+  margin: 0;
+  padding: 0.8rem;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-sm);
+}
+.sports-setup legend, .form:has(.setup-check) legend { font-weight: 700; padding-inline: 0.25rem; }
+.form .setup-check { display: flex; flex-direction: row; align-items: center; gap: 0.6rem; min-height: 42px; }
+.form .setup-check input { inline-size: 1.15rem; block-size: 1.15rem; min-height: 0; }
+.sports-brand select {
+  max-width: min(44vw, 270px);
+  min-height: 42px;
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-sm);
+  padding: 0.4rem 0.6rem;
+  font-weight: 700;
+  text-overflow: ellipsis;
+}
+.sports-home {
+  display: grid;
+  gap: 1.1rem;
+  max-width: 620px;
+  margin-inline: auto;
+  margin-top: 0.7rem;
+}
+.sports-balance {
+  display: grid;
+  gap: 0.3rem;
+  text-align: start;
+  background: #164a36;
+  color: #fff;
+  border-radius: 20px;
+  padding: 1.5rem;
+}
+:root[data-theme="dark"] .sports-balance { background: #204b39; }
+.sports-balance strong { font-size: clamp(2.25rem, 8vw, 3.4rem); line-height: 1.15; }
+.sports-balance span { color: #def0e3; font-size: 1.08rem; }
+.sports-outstanding { background: var(--teal-soft); padding: 0.35rem 1rem; }
+.sports-home .notebook-line { min-height: 48px; text-align: start; }
+.sports-home .notebook-line strong { flex-shrink: 0; }
+.sports-home .notebook-line span { overflow-wrap: anywhere; }
+.sports-activity h2 { margin: 0 0 0.65rem; font-size: 1.3rem; }

@@ -24,7 +24,7 @@ export function AddSheet({
         </span>
         <span className="option-main">
           <strong>{t("Collect money")}</strong>
-          <small>{t("A member paid entry or weekly fees.")}</small>
+          <small>{t("Record money received from a member.")}</small>
         </span>
         <ChevronRight size={19} />
       </button>
@@ -55,7 +55,7 @@ export function AddSheet({
         </span>
         <span className="option-main">
           <strong>{t("Assign dues")}</strong>
-          <small>{t("Charge entry or weekly fees to members")}</small>
+          <small>{t("Add a charge for selected members")}</small>
         </span>
         <ChevronRight size={19} />
       </button>

@@ -16,7 +16,7 @@ import { askBackend, streamChat, type ChatStreamEvent } from "../lib/ai-client";
 import { demo } from "../test/ledger-fixture";
 import { calculate } from "../lib/accounting";
 import { chatStorageKey } from "../lib/chat-history";
-import type { LedgerWorkspace } from "../features/use-ledger";
+import type { AiChatWorkspace } from "./ai-chat";
 vi.mock("../lib/ai-client", () => ({
   askBackend: vi.fn(),
   streamChat: vi.fn(),
@@ -25,7 +25,7 @@ const workspace = {
   data: demo,
   totals: calculate(demo),
   my: demo.members[0],
-} as LedgerWorkspace;
+} as AiChatWorkspace;
 beforeEach(() => {
   Element.prototype.scrollIntoView = vi.fn();
   vi.mocked(askBackend).mockResolvedValue({

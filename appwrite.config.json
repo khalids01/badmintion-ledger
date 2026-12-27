@@ -1,0 +1,23 @@
+{
+  "projectId": "6b2f8ca10016a8e6d687",
+  "projectName": "Sports Club Ledger",
+  "endpoint": "https://sgp.cloud.appwrite.io/v1",
+  "tablesDB": [
+    { "$id": "sports_ledger", "name": "Sports Club Ledger", "enabled": true }
+  ],
+  "tables": [
+    {
+      "$id": "clubs",
+      "databaseId": "sports_ledger",
+      "name": "Clubs",
+      "$permissions": ["create(\"users\")"],
+      "rowSecurity": true,
+      "enabled": true,
+      "columns": [
+        { "key": "name", "type": "varchar", "size": 100, "required": true },
+        { "key": "ledger", "type": "longtext", "required": true }
+      ],
+      "indexes": []
+    }
+  ]
+}

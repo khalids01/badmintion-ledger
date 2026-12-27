@@ -130,7 +130,7 @@ export function TableView({
   const position = collector ? memberPosition(data, collector.id) : null;
   const gap = Math.max(0, workspace.cash.cashExpenses - workspace.cash.cashIn);
   const detail = sheet === "Credit" && !!creditMember;
-  const allColumns = detail ? definitions.Payments : definitions[sheet];
+  const allColumns = detail ? definitions.Payments : definitions[sheet].filter((column) => collector || column.key !== "unrecorded");
   const visibleColumns = detail
     ? allColumns.filter((c) =>
         ["date", "name", "amount", "type"].includes(c.key),
@@ -574,7 +574,7 @@ export function TableView({
         role="tablist"
         aria-label={t("Ledger sheets")}
       >
-        {(Object.keys(definitions) as Sheet[]).map((name) => (
+        {(Object.keys(definitions) as Sheet[]).filter((name) => collector || name !== "Unrecorded").map((name) => (
           <button
             key={name}
             role="tab"
@@ -781,7 +781,7 @@ export function TableView({
           ← {t("Back to money returned")}
         </button>
       )}
-      {sheet === "Players" && gap > 0 && (
+      {sheet === "Players" && collector && gap > 0 && (
         <p className="form-hint">
           {t(
             "The collector’s total includes recorded + unrecorded funding. Select the Unrecorded column to see the split.",

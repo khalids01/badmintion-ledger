@@ -447,7 +447,7 @@ function UpdateBanner() {
             ? state.progress !== null
               ? t("{count}% downloaded", { count: state.progress })
               : t("Downloading securely…")
-            : "Badminton Ledger " + state.version}
+            : "Sports Club Ledger " + state.version}
         </p>
       </div>
       <button

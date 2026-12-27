@@ -50,6 +50,7 @@ export interface Transaction {
   updated_at: string;
   voided_at: string | null;
   void_reason: string | null;
+  opening_balance?: "cash" | "payable";
 }
 export interface Ledger {
   members: Member[];

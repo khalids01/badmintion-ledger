@@ -1,13 +1,11 @@
-import { unresolvedMember } from "../../supabase/functions/_shared/accounting";
 import { t } from "../lib/i18n";
 import { LanguageControl } from "./language";
 import { ThemeControl } from "./theme";
 import { UpdateControl } from "./updates";
-import { AdminSettings } from "./club";
 import { PanelTitle } from "../components/ui-kit";
 import { Receipt, ChevronRight, Plus, LogOut, Download } from "lucide-react";
 import type { LedgerWorkspace } from "./use-ledger";
-import type { Session } from "@supabase/supabase-js";
+import type { Session } from "../lib/appwrite";
 import type { Category } from "../lib/types";
 
 export function SettingsPage({
@@ -40,7 +38,7 @@ export function SettingsPage({
       <section className="panel">
         <PanelTitle
           title="Profile & account"
-          subtitle="One club. One simple ledger."
+          subtitle="Manage your account and preferences."
         />
         <div className="settings-body">
           <label>
@@ -68,18 +66,6 @@ export function SettingsPage({
                   <option key={m.id} value={m.id}>
                     {m.name}
                   </option>
-                ))}
-              </select>
-            </label>
-          )}
-          {!readOnly && (
-            <label>
-              {t("Add unresolved spending amount to")}
-              <select value={unresolvedMember(data)?.id || ""} disabled={busy}
-                onChange={(e) => void workspace.selectUnresolvedMember(e.target.value)}>
-                <option value="">{t("Not linked")}</option>
-                {data.members.map((m) => (
-                  <option value={m.id} key={m.id}>{m.name}</option>
                 ))}
               </select>
             </label>
@@ -182,13 +168,6 @@ export function SettingsPage({
             </div>
           )}
         </section>
-      )}
-
-      {/* Club administration (admin only) */}
-      {!readOnly && (
-        <div className="span-2">
-          <AdminSettings />
-        </div>
       )}
 
       {/* Advanced */}

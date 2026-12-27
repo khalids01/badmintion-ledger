@@ -33,12 +33,16 @@ import {
   type SavedMessage,
 } from "../lib/chat-history";
 import { memberPosition } from "../lib/presentation";
+import type { AiProposal } from "../../supabase/functions/_shared/ai-actions";
 import type { LedgerWorkspace } from "../features/use-ledger";
+export type AiChatWorkspace = LedgerWorkspace & {
+  saveAiProposal: (proposal: AiProposal) => Promise<boolean>;
+};
 
 type Props = {
   open: boolean;
   onClose: () => void;
-  workspace: LedgerWorkspace;
+  workspace: AiChatWorkspace;
   accountId: string;
 };
 export function AiChat(props: Props) {
