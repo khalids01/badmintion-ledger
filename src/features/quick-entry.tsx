@@ -1,7 +1,8 @@
 import { useState } from "react";
 import { t } from "../lib/i18n";
 import type { Member } from "../lib/types";
-import type { QuickEntry } from "../lib/club-entries";
+import { costShares, type QuickEntry } from "../lib/club-entries";
+import { money } from "../lib/accounting";
 
 export function QuickEntryForm({ direction, members, busy, onSave }: {
   direction: QuickEntry["direction"];
@@ -60,6 +61,16 @@ export function SplitCostForm({ members, busy, onSave, onAddMember }: {
   onAddMember: () => void;
 }) {
   const [ids, setIds] = useState<string[]>([]);
+  const [amount, setAmount] = useState("");
+  let shares: ReturnType<typeof costShares> = [];
+  let problem = "";
+  if (amount.trim() && ids.length) {
+    try {
+      shares = costShares(amount, ids);
+    } catch (error) {
+      if (error instanceof Error) problem = error.message;
+    }
+  }
   if (!members.length) return (
     <div className="form">
       <p>{t("Add at least one member to split a cost.")}</p>
@@ -74,7 +85,7 @@ export function SplitCostForm({ members, busy, onSave, onAddMember }: {
     }}>
       <p>{t("Split the amount evenly. This adds what each person owes.")}</p>
       <label>{t("What was this for?")}<input name="title" maxLength={200} required /></label>
-      <label>{t("Amount (BDT)")}<input name="amount" inputMode="decimal" required /></label>
+      <label>{t("Amount (BDT)")}<input name="amount" inputMode="decimal" value={amount} onChange={(event) => setAmount(event.target.value)} required /></label>
       <fieldset>
         <legend>{t("Who should pay?")}</legend>
         {members.map((member) => (
@@ -86,7 +97,18 @@ export function SplitCostForm({ members, busy, onSave, onAddMember }: {
           </label>
         ))}
       </fieldset>
-      <button className="button primary" disabled={busy || !ids.length}>{t("Save split")}</button>
+      {problem && <p role="alert">{t(problem)}</p>}
+      {shares.length > 0 && (
+        <section className="live-preview" aria-label={t("What each person will owe")}>
+          <strong>{t("What each person will owe")}</strong>
+          <ul>
+            {shares.map(({ memberId, cents }) => (
+              <li key={memberId}>{members.find((member) => member.id === memberId)?.name} · {money(cents)}</li>
+            ))}
+          </ul>
+        </section>
+      )}
+      <button className="button primary" disabled={busy || !shares.length}>{t("Save split")}</button>
     </form>
   );
 }

@@ -53,16 +53,23 @@ export function makeTransaction(ownerId: string, entry: QuickEntry, memberId: st
 }
 
 export function splitCharge(ownerId: string, title: string, amount: string, memberIds: string[]): Due[] {
+  if (!title.trim()) throw new Error("Enter a title.");
+  return costShares(amount, memberIds).map(({ memberId: member_id, cents }) => ({
+    ...base(ownerId), member_id, title: title.trim(),
+    amount: (cents / 100).toFixed(2),
+    due_date: null, voided_at: null,
+  }));
+}
+
+export function costShares(amount: string, memberIds: string[]) {
   const total = minor(normalizeAmount(amount));
   const people = [...new Set(memberIds)];
-  if (!title.trim()) throw new Error("Enter a title.");
   if (!people.length) throw new Error("Select at least one member.");
   if (total < people.length) throw new Error("Enter enough to split among the selected members.");
   const share = Math.floor(total / people.length);
   const remainder = total % people.length;
-  return people.map((member_id, index) => ({
-    ...base(ownerId), member_id, title: title.trim(),
-    amount: ((share + Number(index < remainder)) / 100).toFixed(2),
-    due_date: null, voided_at: null,
+  return people.map((memberId, index) => ({
+    memberId,
+    cents: share + Number(index < remainder),
   }));
 }

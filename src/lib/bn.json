@@ -833,5 +833,6 @@
   "Record money received from a member.": "সদস্যের কাছ থেকে পাওয়া টাকা লিখুন।",
   "Add a charge for selected members": "বেছে নেওয়া সদস্যদের জন্য ফি যোগ করুন",
   "Charges assigned to each member.": "প্রত্যেক সদস্যের ধার্য ফি।",
-  "Extra money for club costs. Record the purchase separately.": "ক্লাবের খরচের জন্য অতিরিক্ত জমা। কেনাকাটার খরচ আলাদা করে লিখুন।"
+  "Extra money for club costs. Record the purchase separately.": "ক্লাবের খরচের জন্য অতিরিক্ত জমা। কেনাকাটার খরচ আলাদা করে লিখুন।",
+  "What each person will owe": "কার কত টাকা দিতে হবে"
 }

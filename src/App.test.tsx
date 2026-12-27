@@ -440,6 +440,9 @@ it("splits a cost exactly without recording new cash movement", async () => {
   await u.type(dialog.getByLabelText("Amount (BDT)"), "১০০");
   const people = dialog.getAllByRole("checkbox").slice(0, 3);
   for (const person of people) await u.click(person);
+  const preview = within(dialog.getByRole("region", { name: "What each person will owe" }));
+  expect(preview.getAllByRole("listitem").map((item) => item.textContent?.split(" · ")[1]))
+    .toEqual(["৳33.34", "৳33.33", "৳33.33"]);
   await u.click(dialog.getByRole("button", { name: "Save split" }));
   await screen.findByText("Cost split saved");
   const ledger = store.ledger.club;
