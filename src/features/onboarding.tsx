@@ -37,7 +37,7 @@ export function Onboarding({ userId, onCreated, onBack, onLogout }: {
   return (
     <div className="auth-page">
       <section className="auth-card sports-setup">
-        <p className="sports-wordmark">{t("Sports Club Ledger")}</p>
+        <p className="sports-wordmark">{t("Club Notebook")}</p>
         {step === "name" ? (
           <form className="form" onSubmit={(event) => { event.preventDefault(); if (name.trim()) setStep("choice"); }}>
             <h1>{t("What’s your club called?")}</h1>

@@ -1,4 +1,4 @@
-# Sports Club Ledger
+# Club Notebook
 
 A ledger for sports clubs that currently track money on paper or in a notes app. Create a club, pick whether it’s new or already keeping records, and start with today’s balances. Use **Money in**, **Money out**, and **Split a cost** after a game.
 

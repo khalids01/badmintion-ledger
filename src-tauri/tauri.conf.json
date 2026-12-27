@@ -1,6 +1,6 @@
 {
   "$schema": "../node_modules/@tauri-apps/cli/config.schema.json",
-  "productName": "Sports Club Ledger",
+  "productName": "Club Notebook",
   "version": "1.12.1",
   "identifier": "com.badmintonledger.desktop",
   "build": {
@@ -12,7 +12,7 @@
   "app": {
     "windows": [
       {
-        "title": "Sports Club Ledger",
+        "title": "Club Notebook",
         "width": 1360,
         "height": 900,
         "resizable": true,

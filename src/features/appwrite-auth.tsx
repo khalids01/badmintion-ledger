@@ -13,7 +13,7 @@ export function AppwriteAuth({ onSignIn }: { onSignIn: (session: Session) => voi
   return (
     <div className="auth-page">
       <section className="auth-card sports-setup">
-        <p className="sports-wordmark">{t("Sports Club Ledger")}</p>
+        <p className="sports-wordmark">{t("Club Notebook")}</p>
         <h1>{t(signUp ? "Create your account" : "Open your ledger")}</h1>
         <form className="form" onSubmit={async (event) => {
           event.preventDefault();
