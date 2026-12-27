@@ -425,6 +425,10 @@ it("switches between isolated clubs without showing the previous balance", async
   await u.selectOptions(screen.getByLabelText("Switch club"), "empty");
   expect(await screen.findByRole("button", { name: /Money the club has.*৳0/ })).toBeTruthy();
   expect(screen.queryByText("Evening court booking")).toBeNull();
+  cleanup();
+  await mount();
+  expect(screen.getByRole("button", { name: /Money the club has.*৳0/ })).toBeTruthy();
+
 });
 
 it("splits a cost exactly without recording new cash movement", async () => {

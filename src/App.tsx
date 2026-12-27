@@ -54,7 +54,23 @@ function App() {
   const [selected, setSelected] = useState("");
   const [adding, setAdding] = useState(false);
   const [error, setError] = useState("");
-  const club = clubs.data?.find((entry) => entry.id === selected) || clubs.data?.[0];
+  const clubPreference = user ? `sports-ledger-active-club:${user.id}` : "";
+  let remembered = "";
+  try {
+    if (clubPreference) remembered = localStorage.getItem(clubPreference) || "";
+  } catch {
+    // The switcher still works when storage is unavailable.
+  }
+  const club = clubs.data?.find((entry) => entry.id === (selected || remembered)) || clubs.data?.[0];
+
+  function selectClub(id: string) {
+    setSelected(id);
+    try {
+      if (clubPreference) localStorage.setItem(clubPreference, id);
+    } catch {
+      // This session can still use the selected club.
+    }
+  }
 
   async function logout() {
     try {
@@ -85,7 +101,7 @@ function App() {
         userId={session.data.user.id}
         onCreated={(created) => {
           client.setQueryData<Club[]>(["clubs", user?.id], (entries = []) => [...entries, created]);
-          setSelected(created.id);
+          selectClub(created.id);
           setAdding(false);
         }}
         onBack={club ? () => setAdding(false) : undefined}
@@ -98,7 +114,7 @@ function App() {
   return (
     <ClubWorkspace
       key={club.id} club={club} clubs={clubs.data || []} session={session.data}
-      onSwitch={setSelected} onCreate={() => setAdding(true)} onLogout={logout}
+      onSwitch={selectClub} onCreate={() => setAdding(true)} onLogout={logout}
       accountError={error}
     />
   );
