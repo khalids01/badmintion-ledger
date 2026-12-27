@@ -1,3 +1,8 @@
-Loan entry and debt tracking are disabled. Contributions show recorded payments and unresolved spending separately, and inferred opening adjustments no longer count as recorded payments. Actual cash returned to a player is preserved as a cash outflow and displayed separately from their gross and net contributions.
+# Club Notebook 1.13.0
 
-The unresolved spending table, member details, reports, exports and assistant use the same reconciliation. Directly funded purchases are counted once and new loan entries are rejected by the backend.
+- Club Notebook has a new name and notebook launcher icon.
+- Create a club or start with the balances you already keep, then record money in and out or split a cost.
+- Use **Reload data** in the app header to fetch the latest ledger.
+- The app supports English and Bangla, plus light, dark, and system themes.
+
+This version uses Appwrite. Create an account in Club Notebook to get started. Ledgers and accounts from older Supabase versions are separate and are not transferred automatically.
