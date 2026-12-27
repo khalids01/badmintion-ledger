@@ -449,3 +449,12 @@ it("splits a cost exactly without recording new cash movement", async () => {
   expect(ledger.dues.filter((charge) => charge.title === "Court booking").map((charge) => charge.amount)).toEqual(["33.34", "33.33", "33.33"]);
   expect(calculate(ledger).funds).toBe(calculate(demo).funds);
 });
+
+it("reloads the active club when data changes elsewhere", async () => {
+  const u = userEvent.setup();
+  await mount();
+  store.ledger.club.transactions = [];
+  await u.click(screen.getByRole("button", { name: "Reload data" }));
+  await screen.findByText("Ledger reloaded");
+  expect(screen.getByRole("button", { name: /Money the club has.*৳0/ })).toBeTruthy();
+});

@@ -2878,7 +2878,7 @@ button.tx-row:hover {
 .form .setup-check { display: flex; flex-direction: row; align-items: center; gap: 0.6rem; min-height: 42px; }
 .form .setup-check input { inline-size: 1.15rem; block-size: 1.15rem; min-height: 0; }
 .sports-brand select {
-  max-width: min(44vw, 270px);
+  max-width: min(35vw, 270px);
   min-height: 42px;
   color: var(--text);
   background: var(--surface);

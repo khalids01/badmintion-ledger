@@ -223,6 +223,13 @@ function ClubWorkspace({ club, clubs, session, onSwitch, onCreate, onLogout, acc
           page={workspace.page}
           onNavigate={(page) => workspace.go(page)}
           canGoSettings
+          reloadDisabled={!online || workspace.busy}
+          reloading={workspace.query.isFetching}
+          onReload={() => {
+            void workspace.query.refetch().then((result) => {
+              if (result.isSuccess) setToast("Ledger reloaded");
+            });
+          }}
         />
       </header>
       <ScrollMarker />

@@ -8,6 +8,7 @@ import {
   ArrowLeftRight,
   ChartNoAxesCombined,
   Settings,
+  RefreshCw,
   Plus,
 } from "lucide-react";
 
@@ -124,13 +125,29 @@ export function HeaderActions({
   page,
   onNavigate,
   canGoSettings,
+  onReload,
+  reloading,
+  reloadDisabled,
 }: {
   page: Page;
   onNavigate: (page: Page) => void;
   canGoSettings: boolean;
+  onReload: () => void;
+  reloading: boolean;
+  reloadDisabled: boolean;
 }) {
   return (
     <div className="top-actions">
+      <button
+        type="button"
+        className="icon-button"
+        aria-label={t(reloading ? "Reloading data…" : "Reload data")}
+        title={t("Reload data")}
+        disabled={reloadDisabled || reloading}
+        onClick={onReload}
+      >
+        <RefreshCw size={19} aria-hidden="true" />
+      </button>
       <ScreenshotButton compact />
       <ThemeControl compact />
       <LanguageControl compact />
